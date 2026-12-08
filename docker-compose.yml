@@ -1,0 +1,21 @@
+services:
+  accord:
+    build: .
+    container_name: accord
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Recommended: set a long random value here. If empty, Accord generates
+      # data/secret.key on the volume (back that file up).
+      ACCORD_SECRET: ${ACCORD_SECRET:-}
+      # Set this if the public origin differs from the request host (rare).
+      APP_ORIGIN: ${APP_ORIGIN:-}
+      SESSION_DAYS: ${SESSION_DAYS:-30}
+    volumes:
+      - accord-data:/app/data
+
+volumes:
+  accord-data:

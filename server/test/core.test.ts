@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'accord-test-'));
+
+const { hashPassword, verifyPassword, encryptSecret, decryptSecret } = await import('../src/crypto.js');
+const { splitText, ftsTerms, hybridSearch } = await import('../src/search.js');
+const { db, defaultSettings, runWithWorkspace } = await import('../src/db.js');
+const { insertMessage } = await import('../src/services/messages.js');
+const { broadcastMentionScope } = await import('../src/services/mentions.js');
+const { canUseBroadcastMentions } = await import('../src/access.js');
+const { checkAiAllowance } = await import('../src/limits.js');
+const { embedTexts, chatComplete } = await import('../src/ai/providers.js');
+const { cosineSimilarity, now } = await import('../src/util.js');
+
+const workspaceId = '11111111-1111-4111-8111-111111111111';
+const docId = '22222222-2222-4222-8222-222222222222';
+const tagDocId = '33333333-3333-4333-8333-333333333333';
+
+db.prepare(
+  'INSERT INTO workspaces (id,name,invite_code,settings,created_at) VALUES (?,?,?,?,?)',
+).run(workspaceId, 'Test Academy', 'TESTCODE', JSON.stringify(defaultSettings), now());
+
+test('secretbox encrypts and decrypts provider keys', () => {
+  const sealed = encryptSecret('sk-super-secret');
+  assert.notEqual(sealed, 'sk-super-secret');
+  assert.equal(decryptSecret(sealed), 'sk-super-secret');
+  assert.equal(decryptSecret('garbage'), '');
+});
+
+test('password hashing verifies correctly', () => {
+  const hash = hashPassword('correct horse battery staple');
+  assert.ok(verifyPassword('correct horse battery staple', hash));
+  assert.ok(!verifyPassword('wrong password', hash));
+});
+
+test('splitText keeps chunks bounded and preserves content', () => {
+  const paragraph = 'The module 2 deadline is March 14. '.repeat(120);
+  const chunks = splitText(paragraph, 800, 100);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every((chunk) => chunk.length <= 800));
+  assert.ok(chunks.join(' ').includes('March 14'));
+});
+
+test('keyword terms remove stopwords and deduplicate', () => {
+  const terms = ftsTerms('When is the module 2 deadline and what is the deadline policy?');
+  assert.ok(terms.includes('module'));
+  assert.ok(terms.includes('deadline'));
+  assert.ok(!terms.includes('the'));
+  assert.equal(terms.filter((term) => term === 'deadline').length, 1);
+});
+
+test('hybrid retrieval uses FTS and respects KB tag scopes', () => {
+  db.prepare(
+    `INSERT INTO kb_documents (id,workspace_id,title,source_type,tags,created_at,chunk_count)
+     VALUES (?,?,?,?,?,?,?)`,
+  ).run(docId, workspaceId, 'Module handbook', 'text', JSON.stringify(['cohort-1']), now(), 1);
+  db.prepare(
+    `INSERT INTO kb_chunks (document_id,workspace_id,ord,text,meta,embedding,dim,embedding_model)
+     VALUES (?,?,?,?,?,?,?,?)`,
+  ).run(
+    docId,
+    workspaceId,
+    0,
+    'The module 2 deadline is March 14 at 5pm UTC. Late submissions lose ten percent per day.',
+    JSON.stringify({ page: 3 }),
+    Buffer.from(new Float32Array([1, 0, 0, 0]).buffer),
+    4,
+    'mock',
+  );
+
+  db.prepare(
+    `INSERT INTO kb_documents (id,workspace_id,title,source_type,tags,created_at,chunk_count)
+     VALUES (?,?,?,?,?,?,?)`,
+  ).run(tagDocId, workspaceId, 'Cohort 2 notes', 'text', JSON.stringify(['cohort-2']), now(), 1);
+  db.prepare(
+    `INSERT INTO kb_chunks (document_id,workspace_id,ord,text,meta,embedding,dim,embedding_model)
+     VALUES (?,?,?,?,?,?,?,?)`,
+  ).run(
+    tagDocId,
+    workspaceId,
+    0,
+    'Cohort 2 has a different deadline and its own late policy.',
+    JSON.stringify({}),
+    Buffer.from(new Float32Array([0, 1, 0, 0]).buffer),
+    4,
+    'mock',
+  );
+
+  const query = new Float32Array([1, 0, 0, 0]);
+  const scoped = hybridSearch({
+    workspaceId,
+    question: 'When is the module 2 deadline?',
+    scopes: ['cohort-1'],
+    queryEmbedding: query,
+    topK: 5,
+  });
+  assert.ok(scoped.length >= 1);
+  assert.equal(scoped[0]?.documentId, docId);
+  assert.equal(scoped[0]?.meta.page, 3);
+
+  const wrongScope = hybridSearch({
+    workspaceId,
+    question: 'When is the module 2 deadline?',
+    scopes: ['cohort-9'],
+    queryEmbedding: query,
+    topK: 5,
+  });
+  assert.equal(wrongScope.length, 0);
+});
+
+test('AI allowance enforces character, rate, and budget limits', () => {
+  const workspace = db.prepare('SELECT * FROM workspaces WHERE id=?').get(workspaceId) as {
+    id: string;
+    name: string;
+    invite_code: string;
+    settings: string;
+    created_at: number;
+  };
+  const settings = { ...defaultSettings, rateLimitCount: 2, maxQuestionChars: 50, dailyTokenBudget: 1000 };
+  const userId = '44444444-4444-4444-8444-444444444444';
+
+  const long = checkAiAllowance(workspace, settings, userId, 'x'.repeat(80));
+  assert.equal(long.allowed, false);
+  assert.equal(long.reason, 'chars');
+
+  const insertDraft = db.prepare(
+    `INSERT INTO ai_drafts (id,workspace_id,channel_id,question_message_id,requested_by,status,
+      draft,citations,usage,question_text,created_at,updated_at)
+     VALUES (?,?,?,?,?,'ready','','[]','{}',?,?,?)`,
+  );
+  for (let i = 0; i < 2; i += 1) {
+    insertDraft.run(
+      `draft-${i}`,
+      workspaceId,
+      'channel-1',
+      `message-${i}`,
+      userId,
+      'question',
+      now(),
+      now(),
+    );
+  }
+  const limited = checkAiAllowance(workspace, settings, userId, 'a normal question');
+  assert.equal(limited.allowed, false);
+  assert.equal(limited.reason, 'rate');
+  assert.match(limited.notice || '', /quota reached/i);
+
+  db.prepare(
+    `INSERT INTO ai_usage (id,workspace_id,user_id,draft_id,kind,tokens_in,tokens_out,created_at)
+     VALUES (?,?,?,?,?,?,?,?)`,
+  ).run('usage-1', workspaceId, userId, 'draft-0', 'chat', 900, 200, now());
+  const pausedByBudget = checkAiAllowance(
+    workspace,
+    { ...settings, maxQuestionChars: 10_000 },
+    'fresh-user',
+    'another question',
+  );
+  assert.equal(pausedByBudget.allowed, false);
+  assert.equal(pausedByBudget.reason, 'budget');
+});
+
+test('a threaded reply marks an open question answered', () => {
+  const channelId = '44444444-4444-4444-8444-444444444444';
+  db.prepare(
+    `INSERT INTO channels (id,workspace_id,name,type,topic,is_questions,kb_scopes,created_at)
+     VALUES (?,?,?,'channel','',1,'[]',?)`,
+  ).run(channelId, workspaceId, `questions-${Date.now()}`, now());
+  db.prepare(
+    `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+     VALUES (?,?,?,?,?,'member',?,?)`,
+  ).run('test-user', workspaceId, 'test-user@example.com', 'Test User', '*', '#1264a3,#0b4f80', now());
+  const workspace = db.prepare('SELECT * FROM workspaces WHERE id=?').get(workspaceId) as {
+    id: string;
+    name: string;
+    invite_code: string;
+    settings: string;
+    created_at: number;
+    disabled_at: number | null;
+  };
+  runWithWorkspace(workspace, () => {
+    const parent = insertMessage({ channelId, userId: 'test-user', body: 'How do I submit?' });
+    assert.equal(parent.questionState, 'open');
+    insertMessage({
+      channelId,
+      userId: 'test-user',
+      body: 'Use the portal.',
+      threadParentId: parent.id,
+    });
+    const row = db.prepare('SELECT question_state FROM messages WHERE id=?').get(parent.id) as {
+      question_state: string;
+    };
+    assert.equal(row.question_state, 'answered');
+  });
+});
+
+test('mock provider produces deterministic embeddings and a draft', async () => {
+  const config = {
+    workspaceId,
+    kind: 'embedding' as const,
+    provider: 'mock',
+    baseUrl: '',
+    model: 'mock-embed-256',
+    apiKey: '',
+    extra: {},
+  };
+  const [a, b] = await embedTexts(config, ['module 2 deadline', 'module 2 deadline']);
+  assert.equal(a?.length, 256);
+  assert.ok(cosineSimilarity(new Float32Array(a!), new Float32Array(b!)) > 0.999);
+
+  const result = await chatComplete(
+    { ...config, kind: 'chat', model: 'mock-chat' },
+    'You are a test assistant.',
+    [{ role: 'user', content: 'When is the deadline?' }],
+  );
+  assert.match(result.text, /Demo draft/);
+  assert.ok(result.tokensIn > 0);
+  assert.ok(result.tokensOut > 0);
+});
+
+
+test('broadcast mention detection ignores emails and picks the widest scope', () => {
+  assert.equal(broadcastMentionScope('hello @channel'), 'channel');
+  assert.equal(broadcastMentionScope('hello @here'), 'here');
+  assert.equal(broadcastMentionScope('hello @all'), 'all');
+  assert.equal(broadcastMentionScope('hello @everyone'), 'all');
+  assert.equal(broadcastMentionScope('hello @channel and @all'), 'all');
+  assert.equal(broadcastMentionScope('mail me at foo@channel.com'), null);
+});
+
+test('broadcast mention permissions follow workspace settings', () => {
+  const admin = { role: 'admin' };
+  const moderator = { role: 'member', canReview: true };
+  const member = { role: 'member', canReview: false };
+  assert.equal(
+    canUseBroadcastMentions(admin, { broadcastMentionPermission: 'admins' }),
+    true,
+  );
+  assert.equal(
+    canUseBroadcastMentions(moderator, { broadcastMentionPermission: 'admins' }),
+    false,
+  );
+  assert.equal(
+    canUseBroadcastMentions(moderator, { broadcastMentionPermission: 'moderators' }),
+    true,
+  );
+  assert.equal(
+    canUseBroadcastMentions(member, { broadcastMentionPermission: 'moderators' }),
+    false,
+  );
+  assert.equal(
+    canUseBroadcastMentions(member, { broadcastMentionPermission: 'members' }),
+    true,
+  );
+});

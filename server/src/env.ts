@@ -1,0 +1,31 @@
+import 'dotenv/config';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+const dataDir = resolve(process.env.DATA_DIR || 'data');
+mkdirSync(dataDir, { recursive: true });
+
+function loadSecret(): string {
+  if (process.env.ACCORD_SECRET && process.env.ACCORD_SECRET.length >= 16) {
+    return process.env.ACCORD_SECRET;
+  }
+  const keyPath = resolve(dataDir, 'secret.key');
+  if (existsSync(keyPath)) return readFileSync(keyPath, 'utf8').trim();
+  const generated = randomBytes(32).toString('base64url');
+  writeFileSync(keyPath, generated, { mode: 0o600 });
+  console.warn('[accord] ACCORD_SECRET not set — generated data/secret.key. Back this file up.');
+  return generated;
+}
+
+export const env = {
+  port: Number(process.env.PORT || 3000),
+  dataDir,
+  dbPath: resolve(process.env.DB_PATH || resolve(dataDir, 'accord.db')),
+  webDist: resolve(process.env.WEB_DIST || 'web/dist'),
+  secret: loadSecret(),
+  nodeEnv: process.env.NODE_ENV || 'development',
+  appOrigin: process.env.APP_ORIGIN || '',
+  isProduction: (process.env.NODE_ENV || 'development') === 'production',
+  sessionDays: Number(process.env.SESSION_DAYS || 30),
+};

@@ -1,0 +1,372 @@
+# Accord
+
+Self-hosted team chat (Slack-style) with a knowledge-base AI assistant that **never posts an answer without a human admin approving it**.
+
+Accord is built for a VPS or home server: SQLite is the only datastore, chat attachments stay in the sender's browser, and knowledge-base media is parsed in the admin's browser — the server receives only extracted text and embeddings.
+
+---
+
+## What is implemented
+
+### Chat
+- Public channels, private channels, direct messages, and group DMs
+- Roles: Admin, Moderator (review AI drafts, open questions, and read the KB), Member
+- Optional TOTP two-factor authentication with one-time recovery codes; admins can reset a member's 2FA
+- Session management: list active sessions, revoke individual sessions, or sign out all other devices
+- CSV user import with generated temporary passwords and optional group assignment
+- Invite controls: expiry date and allowed email domains
+- Groups for private-channel access; admins manage group membership and channel bindings
+- Threads, reactions, mentions, typing indicators, presence, unread counts
+- Installable PWA: manifest, service worker, app icons, and browser/in-app install prompts
+- Global search across messages and approved answers, with jump-to-thread
+- An approved-answer library visible to members (approved content only)
+- In-app notification inbox for mentions, thread replies, review requests, announcements, answers, and negative answer feedback
+- Per-user email and browser push notification preferences, plus a daily reviewer digest
+- Question lifecycle: open, answered, resolved, with an unresolved-question queue in triage
+- Anonymous questions in question channels (identity hidden from members and reviewers)
+- Announcement channels with read acknowledgements, scheduled posts, and message pinning
+- Generic Events calendar for office hours, sessions, deadlines, or team events (title, time, location, link)
+- Answer feedback on published AI answers (helpful / not helpful) and a quality dashboard
+- Announcement channels: admin-only posting, per-member acknowledgements, and notifications
+- KB source versioning, re-indexing with the current embedding model, and stale-source warnings
+- Admin audit log and JSON workspace export
+- Scheduled SQLite backups with retention, admin backup download, and a CLI restore path
+- Optional message retention (off = perpetual) and optional PII redaction before AI prompts
+- Full workspace deletion with typed-name confirmation and database compaction; backups remain separate
+- Cross-device file sharing option: client-side AES-GCM encrypted, memory-only server relay with a 24-hour TTL (no disk writes; local-only remains the default)
+- Editable composers with formatting, emoji, and an @-mention picker
+- Edit/delete your own messages; admins can edit published AI responses. A hover/right-click menu exposes message actions
+- Markdown rendering for messages and AI answers: headings, lists, quotes, links, inline code, and fenced code blocks with copy buttons
+- Local-only file attachments (OPFS with an IndexedDB fallback) — message rows contain only name, MIME type, size and hash
+- Responsive Slack-like UI (workspace rail, channel sidebar, thread panel)
+- Multiple workspaces per account with a workspace switcher, post-login workspace picker, and account-safe session switching
+- Channel options: star/reorder, public/private conversion, admin-controlled invitations, leave/join, and soft deletion
+- Appearance settings with per-device light/dark/system themes and a workspace-wide default theme
+- Slack-style broadcast mentions (@channel, @here, @all/@everyone) with admin-only defaults, workspace-configurable permissions, and composer warnings
+- Pinned-message bar at the top of channels, plus AI thread summaries with the configured chat provider
+- Localization with English, Spanish, French, and Arabic dictionaries, per-user and per-workspace locale preferences, RTL layout, and English fallback
+- First-run setup, invite-code registration, admin-created accounts, profile/password management
+
+### Knowledge base
+- Admin sources: pasted text, PDF, audio, video, and web URLs
+- **PDF.js** extracts text with page numbers in the browser
+- **Whisper (Transformers.js)** transcribes audio/video in a Web Worker with timestamps; the first run downloads ~40 MB of model weights
+- Raw PDFs, audio, and video are never uploaded; only chunk text + metadata + embeddings reach the server
+- Hybrid retrieval: SQLite FTS5 keyword search + vector cosine similarity, fused with reciprocal-rank fusion
+- Tags and per-channel KB scopes (`cohort-1`, `general`, …) prevent answers from leaking across cohorts
+- Retrieval preview with scores, page numbers, and timestamps
+- Approved answers can be indexed as new sources; rejected drafts can save the admin's own answer to the KB
+
+### Approval-gated AI Q&A
+- Admins designate a channel as an AI question channel at creation or in channel settings
+- A question triggers a draft only when it tags an admin (`@Sam` or a mention token)
+- Drafts are visible **only to workspace admins** (private API + admin-only socket room); the asker sees ephemeral status notices
+- Claim/lock workflow: the first admin to claim a draft gets an editable copy; other admins see “Sam is reviewing…” and cannot publish. Claims expire after a configurable timeout
+- Approve as-is, edit then approve, or reject and write your own answer
+- **No auto-accept:** the API requires a claim owned by the approving admin; nothing is posted automatically
+- Attribution is configurable: post as the admin (“via Accord AI”) or as Accord AI (“Approved by Sam”)
+- Citations: document title, page, lecture timestamp, and URL are shown to the reviewing admin and carried into the published answer; reused answers link back to the original thread
+- Similarity reuse: questions matching a recently approved answer (configurable threshold, default 0.92 / 7 days) reuse that answer without an LLM call — still subject to admin approval
+- Token/character caps, per-user rate limits, a daily workspace token budget with auto-pause, and soft queueing (the over-quota question still posts for human review)
+
+### AI providers
+- Chat: OpenAI, Anthropic (native Messages API), DeepSeek, OpenRouter, Groq, Together, Mistral, Ollama, LM Studio, vLLM/llama.cpp, any OpenAI-compatible endpoint, and a Mock provider for testing
+- Embeddings: separate OpenAI-compatible configuration (OpenAI, Ollama `nomic-embed-text`, custom)
+- Web search: Tavily, Brave Search API, or self-hosted SearXNG, with domain allowlisting
+- “Test connection & fetch models” on every provider
+- API keys encrypted at rest with AES-256-GCM (`ACCORD_SECRET`), never returned to clients
+
+---
+
+## Quick start
+
+### Docker (recommended for a VPS/home server)
+
+```bash
+git clone <your-repo> accord && cd accord
+echo "ACCORD_SECRET=$(openssl rand -base64 48)" > .env
+docker compose up -d --build
+```
+
+Open `http://localhost:3000`, create the workspace, then configure providers in **Profile & settings → AI providers**.
+
+### Backups, restore, retention, and deletion
+
+- **Backups** are enabled by default under **Guardrails → Automated backups** (24-hour interval, 7 retained). Admins can also create/download/delete backups from **Settings → Workspace → Backups**. Files live in `data/backups/` and contain password hashes and encrypted provider/SMTP material, so protect the data directory.
+- **Restore** requires stopping the server first:
+  ```bash
+  npm run restore -- data/backups/<backup>.db --yes
+  # Docker:
+  docker compose stop accord
+  docker compose run --rm --entrypoint node accord server/scripts/restore-backup.mjs /app/data/backups/<backup>.db --yes
+  docker compose start accord
+  ```
+  The script verifies SQLite integrity and that the file looks like an Accord backup before replacing the live database.
+- **Retention** defaults to forever (`0`). Setting a day limit soft-deletes older messages during a daily cleanup; it does not delete knowledge-base documents, backups, or files on users’ devices.
+- **PII redaction** is off by default. When enabled, emails, phone numbers, ID-like strings, and long numeric strings are masked in the question and retrieved context before they are sent to the AI/web-search provider. Citations shown to admins remain original.
+- **Delete workspace** permanently removes the workspace, users, channels, messages, KB text/embeddings, groups, drafts, provider settings, sessions, and audit entries, then vacuums the database. Existing backups are not removed automatically; delete them separately if you need a full erase. Backups also cannot erase copies held by AI/search providers, reverse-proxy logs, or client devices.
+
+### Email and browser notifications
+
+In-app notifications are always recorded. External delivery is opt-in under **Profile → Notifications**:
+
+- **Email** for mentions, replies, review requests, answers, and announcements. Requires workspace SMTP. Emails contain a link back to the channel/thread using `APP_ORIGIN`.
+- **Browser push** via the PWA service worker. The server generates VAPID keys on first use and stores them in `data/vapid.json`; subscriptions are stored per user/device. Push requires HTTPS (or localhost) and browser permission. Stale subscriptions are removed automatically.
+- **Daily review digest** for admins/moderators: pending drafts and open questions, sent at most once per 24 hours. A “Send digest now” action is available in Profile.
+
+`APP_ORIGIN` should be set in production so email/push links point at the public URL. Notification preferences default to off; in-app delivery is unaffected. Back up `data/vapid.json` alongside the database, or existing push subscriptions will stop working after a key change.
+
+### Installing as an app (PWA)
+
+The web client ships a manifest, 192/512/maskable icons, and a service worker. On HTTPS (or localhost) Chrome/Edge show the install icon in the address bar; the user menu also shows **Install app** when the browser exposes an install prompt. Installed Accord launches in its own standalone window. The app shell is cached for offline start; chat, AI, and knowledge-base actions still require a network connection. iOS uses Safari's “Add to Home Screen”; service workers and install prompts require a secure context.
+
+### Local development
+
+Requires **Node.js 22.5+** (the server uses the built-in `node:sqlite`).
+
+```bash
+npm install
+cp .env.example .env          # optional for development
+npm run dev                   # API on :3000, Vite on :5173
+```
+
+Open `http://localhost:5173`. The Vite dev server proxies `/api` and `/socket.io`.
+
+### Production without Docker
+
+```bash
+npm ci
+npm run build
+NODE_ENV=production DATA_DIR=./data ACCORD_SECRET=... npm start
+```
+
+The server serves `web/dist` and the API on `PORT` (default 3000).
+
+> Put Accord behind HTTPS (Caddy, nginx, Traefik…). OPFS, Web Crypto, and browser media APIs work best in a secure context. Chat attachments fall back to IndexedDB and random local keys on plain HTTP, but HTTPS is still strongly recommended.
+
+#### Caddy example
+
+```
+accord.example.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+WebSockets are proxied automatically. If the public origin differs from the forwarded host, set `APP_ORIGIN=https://accord.example.com`.
+
+---
+
+## First-run and accounts
+
+1. The first visit asks for workspace name, your name, email, and password. That account becomes the workspace admin.
+2. Default channels: `#general`, `#questions` (AI question channel), `#random`.
+3. Admins can:
+   - create accounts in **Settings → Members**
+   - share the invite code from **Settings → Workspace** for self-registration
+   - rotate the invite code, change roles, disable accounts, reset passwords (reset forces sign-out)
+4. The built-in `Accord AI` bot account is hidden from member lists and cannot sign in.
+
+### Password recovery
+
+Accord uses real self-hosted authentication: scrypt password hashes, HttpOnly session cookies, invite-only registration, admin-created accounts, and session invalidation on password changes.
+
+Forgotten-password recovery is email-based and configured per workspace:
+
+1. An admin opens **Settings → Email recovery** and enters SMTP host/port, optional credentials, From name/email, and enables password-reset emails.
+2. **Send test email** verifies the settings.
+3. The sign-in page then shows **Forgot password?**. A request creates a single-use, hashed reset token (60-minute expiry) and emails a link to `https://your-app/reset-password?token=…`.
+4. Submitting a new password marks the token used, invalidates all of that user's sessions, and deletes other outstanding reset links.
+
+The response to a reset request is always generic, so it does not reveal whether an email exists. Requests are rate-limited. SMTP credentials are encrypted with AES-256-GCM via `ACCORD_SECRET` and never returned to clients. Set `APP_ORIGIN` when Accord is behind a reverse proxy so reset links use the correct public URL. If SMTP is not configured, password reset is unavailable and admins can still reset member passwords from **Settings → Members**.
+
+### Identity and onboarding
+
+- Admins can import up to 500 users from CSV (`name,email,role,groups`). Each account gets a generated temporary password; the admin can download the credentials once. Groups are matched by name.
+- Invite codes can be given an expiry timestamp and an email-domain allowlist under **Guardrails**. Self-registration rejects expired invites and non-matching domains.
+- Members can enable TOTP 2FA from **Profile & settings → Profile** using any authenticator app. Ten single-use recovery codes are shown once. Sign-in becomes password + 6-digit code (or recovery code). Admins can reset a member's 2FA from **Members**.
+- Profile settings list active sessions with device/User-Agent, IP, creation/last-active time, and allow revoking individual sessions or all other sessions. A password reset or admin reset invalidates sessions; a 2FA change does not silently remove other sessions unless revoked.
+
+---
+
+## Configuring AI
+
+Open **Settings → AI providers**. Chat, embeddings, and web search are configured independently.
+
+### Drafting model
+Pick a preset and fill in the model ID / API key. OpenAI-compatible base URLs must include `/v1` (presets already do). For self-hosted servers:
+
+| Provider | Base URL when Accord runs in Docker |
+|---|---|
+| Ollama | `http://host.docker.internal:11434/v1` |
+| LM Studio | `http://host.docker.internal:1234/v1` |
+| vLLM / llama.cpp | `http://<host>:8000/v1` |
+
+On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the compose service if needed.
+
+### Embeddings
+Semantic search and similarity reuse need a separate embedding model. Without one, retrieval falls back to keyword-only and dedupe is skipped. Chat-provider changes never affect the vector index; embedding-model changes can change vector dimensions, so old chunks remain keyword-searchable but may not participate in vector search until re-indexed.
+
+### Web search (optional)
+Enable Tavily, Brave, or SearXNG; results are added as cited context. Use the domain allowlist to prioritize trusted documentation. The connection test runs a real query.
+
+### Testing without keys
+Choose **Mock (testing only)** for chat and embeddings. Mock chat returns a canned draft and mock embeddings use deterministic token hashing. This exercises the entire workflow; it is not a real model.
+
+### How keys are stored
+Keys are encrypted with AES-256-GCM using `ACCORD_SECRET` (or a generated `data/secret.key` if unset). The API returns only `hasKey`. Back up the secret: losing it makes stored provider keys undecryptable (they can simply be re-entered).
+
+---
+
+## The question workflow
+
+1. An admin makes a channel an AI question channel (checkbox during creation, or the gear icon in the channel header).
+2. Optionally bind KB tags to it (e.g. `cohort-1`). Empty scopes search all workspace documents.
+3. A member posts a question in that channel and tags an admin: `@Sam when is the module 2 deadline?`
+4. Accord checks:
+   - Is the AI paused?
+   - Is the question under `maxQuestionChars` (default 1,500)?
+   - Is the user under the trigger quota (default 5 per 15 minutes)?
+   - Is the workspace daily token budget exhausted?
+5. If any check fails, the message **still posts**, the AI is skipped, and the asker gets an ephemeral notice explaining why.
+6. Otherwise Accord retrieves scoped KB chunks (hybrid) and optional web results, drafts an answer with inline citations, and emits the draft **only to admins**. The asker sees “AI drafting…”, then “ready for review”.
+7. An admin claims the draft in the thread or in **AI triage**. The claim is exclusive (with a timeout); others see the reviewer's name.
+8. The reviewer can:
+   - **Approve & post** the draft as-is or after editing
+   - optionally add the final answer to the KB
+   - **Reject & answer myself**, posting their own words and optionally adding that answer to the KB
+   - release the claim
+9. The answer is posted as a thread reply. Attribution follows **Settings → Guardrails**:
+   - `Post as the approving admin, tagged “via Accord AI”` (default)
+   - `Post as Accord AI, tagged “Approved by <admin>”`
+
+Drafts, claims, citations, and provider details are server-side admin-only. The thread's draft card and the triage queue are never shown to members.
+
+### Workspace lifecycle and retention
+
+Workspaces do **not** expire and there is no automatic 90-day message retention. Messages, channels, accounts, settings, and knowledge-base content are retained indefinitely by default.
+
+Admins can disable a workspace from **Settings → Workspace**:
+
+- Members immediately lose API access and live sessions are disconnected.
+- The sign-in page shows that the workspace is disabled.
+- All content and accounts are retained; nothing is deleted.
+- Any admin can sign in and re-enable it from the disabled-workspace screen.
+
+There is currently no bulk “delete workspace” action. Individual messages and KB sources can be deleted, but full erasure (including database pages, backups, external provider logs, and members' local browser files) requires an explicit operator procedure rather than a button.
+
+### Guardrails and defaults
+
+| Setting | Default |
+|---|---|
+| Max question length (AI trigger) | 1,500 characters |
+| AI triggers per user | 5 per 15 minutes |
+| Daily workspace token budget | 200,000 chat tokens |
+| Similarity reuse | on, ≥ 0.92, 7-day lookback |
+| Claim timeout | 20 minutes |
+| Attribution | admin (“via Accord AI”) |
+
+The daily budget auto-pauses the assistant when reached and notifies admins. Embedding tokens are not counted toward the chat budget in this version.
+
+---
+
+## Knowledge-base ingestion
+
+Open **Knowledge base** (admin only).
+
+- **Text** — paste notes; server chunks and embeds.
+- **PDF** — PDF.js extracts per-page text **in your browser**, preserving page citations.
+- **Audio / video** — decoded with Web Audio and transcribed by Whisper-tiny in a Web Worker. Timestamps become citations (`[S1] Lecture 04 @ 14:22`). The browser must be able to decode the audio track; if a video container fails, extract the audio first.
+- **URL** — the server fetches readable HTML once, strips scripts/styles, and stores only the text. Localhost/private IP literals are blocked; this is an admin-only feature, but review URLs before ingesting.
+- **Approved answers** — optionally saved by the approve/reject flow, tagged with the channel's scopes.
+
+Limits: 600 chunks per source, 8,000 characters per chunk, 6 MB of text per source. The raw source file is never uploaded.
+
+Whisper downloads model weights from Hugging Face on first use and caches them in the browser. The ONNX Runtime loader and WASM are self-hosted from `/ort/` (copied out of `node_modules` by `web/scripts/copy-ort.mjs`), so only the model weights require Hugging Face access; after the first transcription the browser cache makes it offline-capable. Set a different model at build time with `VITE_WHISPER_MODEL=…` (must be a Transformers.js-compatible ASR model).
+
+---
+
+## Privacy and storage model
+
+| Data | Where it lives |
+|---|---|
+| Messages, channels, users, drafts, settings | Server SQLite (`data/accord.db`) |
+| KB extracted text, chunk metadata, embeddings | Server SQLite |
+| Provider API keys | Server SQLite, AES-256-GCM encrypted |
+| Chat attachments | Sender's browser by default (OPFS or IndexedDB); optionally a temporary encrypted relay held in server memory for 24 hours |
+| Raw PDF / audio / video for KB | Admin's browser only; never uploaded |
+| Temporary shared chat files | Server RAM only (AES-GCM ciphertext), purged after 24 hours or on restart; key/IV travel in message metadata |
+| Whisper model weights | Browser cache |
+| Sessions | Server SQLite (token hash only) + HttpOnly cookie |
+
+Chat attachments are local-only by default and referenced by name/MIME/size/hash. A sender may opt into **Share files across devices** in the composer: the browser encrypts the file with AES-GCM, the ciphertext is held in an in-memory, per-workspace/TTL-capped relay, and recipients decrypt it with the key/IV carried in the message metadata. This is a temporary encrypted relay, not a zero-knowledge or P2P transport, and it never writes raw files to disk.
+
+Back up `data/` (SQLite database plus `secret.key` if generated). There is no raw-media directory because none is created.
+
+---
+
+## Security notes
+
+- Server-enforced role checks on every admin/KB/triage endpoint; drafts are additionally scoped to the admin socket room.
+- Role changes and disables are propagated to live sockets (a demoted admin immediately leaves the admin room; a disabled user is disconnected).
+- Same-origin checks on mutating requests; HttpOnly, SameSite=Lax session cookies; scrypt password hashing; login throttling.
+- API keys never leave the server after saving.
+- AI output is still untrusted text: the client renders Markdown-like formatting with React nodes (no `dangerouslySetInnerHTML`) and only links to `http(s)` URLs.
+- URL ingestion is admin-only and blocks localhost/private IP literals, but cannot fully prevent DNS-based SSRF or redirects to private hosts. Keep the KB manager limited to trusted admins.
+- Custom provider base URLs are admin-only and can reach internal services. Treat admin access as server-level trust.
+
+---
+
+## Project layout
+
+```
+accord/
+├── server/                    Express + Socket.IO + SQLite (TypeScript)
+│   ├── src/
+│   │   ├── ai/                provider adapters, drafting pipeline, web search
+│   │   ├── routes/            auth/meta, channels, messages, admin, KB
+│   │   ├── services/          message hydration, mentions, channel lists
+│   │   ├── db.ts              schema + settings
+│   │   ├── search.ts          FTS5 + vector hybrid retrieval
+│   │   ├── limits.ts          quotas and token budget
+│   │   └── realtime.ts        socket auth, rooms, presence
+│   └── test/                  node:test suites
+├── web/                       React + Vite client
+│   └── src/
+│       ├── components/        shell, messages, composer, thread, drafts, modals
+│       ├── lib/               API, socket, OPFS, PDF/Whisper extraction, formatting
+│       └── workers/           Whisper Web Worker
+├── Dockerfile / docker-compose.yml
+└── .env.example
+```
+
+---
+
+## Scripts
+
+```bash
+npm run dev        # server + Vite dev
+npm run build      # typecheck + build web + compile server
+npm start          # run built server
+npm test           # server tests (crypto, chunking, hybrid search, limits, mock AI)
+npm run typecheck  # both workspaces
+```
+
+The production build self-hosts the ONNX Runtime loader and WASM for Whisper (~22 MB) under `/ort/`; only the Whisper model weights are fetched from Hugging Face on first use and then cached by the browser.
+
+---
+
+## Known limitations / deliberate choices
+
+- **Multi-workspace accounts share credentials.** Memberships created for the same email/password can be switched without re-authenticating. Invite-based accounts with a different password are separate logins until the user changes the shared password.
+- **Chat attachments are local-only**, not P2P. Multi-device file sharing requires adding a WebRTC transport.
+- **Dedupe reuse still requires approval**, interpreting “never auto-accepted” strictly. The LLM call is skipped; the admin can approve instantly.
+- **Rate limits are per user across the workspace**, not per question channel.
+- No huddles or native mobile apps yet.
+- If the embedding provider changes dimensions, previously embedded chunks are not vector-searchable until re-ingested; keyword search continues to work.
+- The Mock provider is for demos/tests only.
+- Password-recovery email requires a working SMTP server; without it, admins can reset member passwords but users cannot self-recover.
+- PWA offline support is limited to the app shell; it is not a full offline chat client.
+- Roles/groups/private channels, the encrypted temporary file relay, CSV onboarding, invite restrictions, TOTP 2FA, session management, backups/restore, retention, PII redaction, full workspace deletion, anonymous questions, scheduled announcements, pins, the Events calendar, email/browser-push/digest notifications, SSO/OIDC, email verification, KB connectors/scheduled sync, AI eval/prompt-versioning/provider-failover, accessibility, multi-workspace, and localization are in. Localized copy covers sign-in, shell navigation, channels, composer, message actions, settings navigation, and common modals; some deep administrative copy still falls back to English.
+- Moderators can review drafts, resolve questions, and read the knowledge base, but cannot change providers, workspace settings, members, or KB sources. Private-channel reviewers only receive drafts/questions for channels they can access.
+- Temporary file shares are memory-only and disappear on restart or after 24 hours; the relay does not survive a server restart.
+- SQLite migrations are intentionally minimal (`CREATE TABLE IF NOT EXISTS` plus additive `ALTER TABLE`); take a backup before upgrading across schema changes.

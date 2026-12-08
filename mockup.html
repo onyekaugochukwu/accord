@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>Accord — #launch-room</title>
+<style>
+  :root{
+    --aubergine:#3f0e40;
+    --aubergine-deep:#350d36;
+    --aubergine-active:#1164a3;
+    --rail-hover:#4a154b;
+    --side-text:#cfc3cf;
+    --side-text-dim:#a58fa8;
+    --blue:#1264a3;
+    --blue-soft:#e8f5fa;
+    --green:#007a5a;
+    --text:#1d1c1d;
+    --muted:#616061;
+    --faint:#868686;
+    --border:#e2e2e2;
+    --hover:#f8f8f8;
+    --shadow:0 1px 4px rgba(0,0,0,.12), 0 2px 8px rgba(0,0,0,.08);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Lato",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:15px;
+    color:var(--text);
+    background:var(--aubergine);
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  .ico{width:18px;height:18px;flex:none;display:block}
+  .app{display:flex;height:100vh;width:100%}
+
+  /* ---------------- workspace rail ---------------- */
+  .rail{
+    width:68px;flex:none;background:var(--aubergine-deep);
+    display:flex;flex-direction:column;align-items:center;
+    padding:12px 0;gap:10px;border-right:1px solid rgba(255,255,255,.08);
+    z-index:3;
+  }
+  .ws{
+    width:40px;height:40px;border-radius:9px;display:grid;place-items:center;
+    color:#fff;font-weight:800;font-size:17px;position:relative;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .ws:hover{transform:translateY(-1px)}
+  .ws.logo{background:linear-gradient(135deg,#e8912d,#c2410c);font-size:18px;letter-spacing:-.5px}
+  .ws.green{background:linear-gradient(135deg,#2eb67d,#0f7a52)}
+  .ws.blue{background:linear-gradient(135deg,#36c5f0,#1d6fa3)}
+  .ws.active{box-shadow:0 0 0 2px var(--aubergine-deep),0 0 0 4px #fff}
+  .ws.active::before{
+    content:"";position:absolute;left:-14px;top:8px;height:24px;width:4px;
+    background:#fff;border-radius:0 3px 3px 0;
+  }
+  .ws.add{border:1.5px dashed rgba(255,255,255,.35);background:rgba(255,255,255,.06);color:#fff}
+  .ws.add:hover{background:rgba(255,255,255,.14)}
+  .rail .spacer{flex:1}
+  .rail-avatar{
+    width:36px;height:36px;border-radius:50%;border:2px solid rgba(255,255,255,.5);
+    background:linear-gradient(135deg,#7c5cff,#4c1d95);color:#fff;
+    display:grid;place-items:center;font-weight:700;font-size:13px;position:relative;
+  }
+  .rail-avatar .presence{position:absolute;right:-1px;bottom:-1px}
+
+  /* ---------------- sidebar ---------------- */
+  .sidebar{
+    width:260px;flex:none;background:var(--aubergine);color:var(--side-text);
+    display:flex;flex-direction:column;min-width:0;
+  }
+  .side-head{
+    height:52px;display:flex;align-items:center;gap:6px;padding:0 12px 0 16px;flex:none;
+  }
+  .side-head .name{
+    font-size:17px;font-weight:900;color:#fff;letter-spacing:-.2px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .side-head .chev{color:#fff;opacity:.9}
+  .side-head .head-btn{
+    margin-left:auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;
+  }
+  .head-btn.new-msg{background:#fff;color:var(--aubergine);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .head-btn.new-msg:hover{transform:scale(1.04)}
+  .side-search{
+    margin:4px 12px 10px;height:30px;border-radius:6px;display:flex;align-items:center;gap:7px;
+    padding:0 9px;background:rgba(255,255,255,.12);
+    border:1px solid rgba(255,255,255,.18);color:#e6dce7;font-size:13px;
+  }
+  .side-search:hover{background:rgba(255,255,255,.18)}
+  .side-search .ico{width:15px;height:15px;opacity:.9}
+  .side-search kbd{
+    margin-left:auto;font:inherit;font-size:11px;color:#e6dce7;opacity:.75;
+    border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:0 4px;
+  }
+  .side-scroll{overflow-y:auto;flex:1;padding-bottom:12px;min-height:0}
+  .side-scroll::-webkit-scrollbar{width:6px}
+  .side-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:3px}
+
+  .snav{display:flex;align-items:center;gap:9px;height:28px;margin:1px 8px;padding:0 8px;
+    border-radius:6px;font-size:15px;color:var(--side-text);white-space:nowrap}
+  .snav:hover{background:rgba(255,255,255,.06);color:#fff}
+  .snav .ico{width:17px;height:17px;opacity:.9}
+  .snav .badge{
+    margin-left:auto;background:#fff;color:var(--aubergine);font-size:11px;font-weight:800;
+    border-radius:9px;padding:1px 6px;min-width:19px;text-align:center;
+  }
+  .snav .dot{margin-left:auto;width:6px;height:6px;border-radius:50%;background:#fff}
+
+  .sgroup{margin-top:16px}
+  .sgroup-head{
+    display:flex;align-items:center;gap:3px;padding:0 12px 3px 16px;height:26px;
+    font-size:15px;font-weight:700;color:#e9dfea;
+  }
+  .sgroup-head .ico{width:14px;height:14px;opacity:.9}
+  .sgroup-head .plus{margin-left:auto;width:22px;height:22px;border-radius:5px;display:grid;place-items:center;opacity:.85}
+  .sgroup-head .plus:hover{background:rgba(255,255,255,.1);opacity:1}
+
+  .ch{
+    display:flex;align-items:center;gap:7px;height:28px;margin:1px 8px;padding:0 8px;
+    border-radius:6px;font-size:15px;color:var(--side-text);white-space:nowrap;
+  }
+  .ch:hover{background:rgba(255,255,255,.06);color:#fff}
+  .ch .ico{width:16px;height:16px;opacity:.8}
+  .ch .label{overflow:hidden;text-overflow:ellipsis}
+  .ch .badge{
+    margin-left:auto;background:#fff;color:var(--aubergine);font-size:11px;font-weight:800;
+    border-radius:9px;padding:1px 6px;min-width:19px;text-align:center;
+  }
+  .ch.unread{color:#fff;font-weight:900}
+  .ch.active{background:var(--aubergine-active);color:#fff;font-weight:900}
+  .ch.active .ico{opacity:1}
+  .ch.muted{opacity:.65}
+
+  .dm-avatar{
+    width:20px;height:20px;border-radius:5px;flex:none;color:#fff;font-size:9px;font-weight:800;
+    display:grid;place-items:center;position:relative;
+  }
+  .dm-avatar .presence{position:absolute;right:-2px;bottom:-2px}
+  .presence{
+    width:9px;height:9px;border-radius:50%;background:#2bac76;
+    border:2px solid var(--aubergine);flex:none;display:inline-block;
+  }
+  .presence.away{background:transparent;border-color:#a58fa8}
+  .presence.busy{background:#e01e5a}
+  .presence.offline{background:transparent;border:2px solid #a58fa8}
+
+  /* ---------------- main column ---------------- */
+  .main{flex:1;min-width:0;background:#fff;display:flex;flex-direction:column;position:relative}
+  .chan-head{
+    height:52px;flex:none;display:flex;align-items:center;gap:10px;
+    padding:0 20px 0 20px;border-bottom:1px solid var(--border);
+  }
+  .chan-title{display:flex;align-items:center;gap:3px;font-size:18px;font-weight:900;letter-spacing:-.2px;white-space:nowrap}
+  .chan-title .ico{width:17px;height:17px}
+  .icon-btn{
+    width:32px;height:32px;border-radius:5px;display:grid;place-items:center;color:var(--muted);flex:none;
+  }
+  .icon-btn:hover{background:var(--hover);color:var(--text)}
+  .star-btn{color:var(--faint)}
+  .chan-head .divider{width:1px;height:20px;background:var(--border);flex:none;margin:0 2px}
+  .topic{
+    font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    min-width:0;
+  }
+  .topic b{font-weight:700;color:#3f3e3f}
+  .head-right{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+  .huddle-btn{
+    height:28px;border:1px solid #d5d5d5;border-radius:6px;padding:0 9px 0 7px;
+    display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#3f3e3f;
+    box-shadow:0 1px 0 rgba(0,0,0,.04);
+  }
+  .huddle-btn:hover{background:var(--hover)}
+  .huddle-btn .ico{width:16px;height:16px}
+  .members{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);padding:0 5px;height:28px;border-radius:5px;font-weight:700}
+  .members:hover{background:var(--hover)}
+
+  .messages{
+    flex:1;overflow-y:auto;min-height:0;padding:8px 0 10px;scroll-behavior:smooth;
+  }
+  .messages::-webkit-scrollbar{width:10px}
+  .messages::-webkit-scrollbar-thumb{background:#c9c9c9;border-radius:5px;border:2px solid #fff}
+  .messages::-webkit-scrollbar-thumb:hover{background:#a8a8a8}
+
+  .date-divider{display:flex;align-items:center;gap:12px;padding:14px 20px 10px;position:relative}
+  .date-divider::before,.date-divider::after{content:"";flex:1;height:1px;background:var(--border)}
+  .date-pill{
+    border:1px solid #d9d9d9;background:#fff;color:var(--text);font-size:13px;font-weight:700;
+    padding:3px 12px;border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04);
+  }
+  .date-pill:hover{background:var(--hover)}
+  .unread-divider{display:flex;align-items:center;gap:10px;padding:6px 20px;color:var(--blue)}
+  .unread-divider::before,.unread-divider::after{content:"";flex:1;height:1px;background:var(--blue)}
+  .unread-divider span{font-size:12px;font-weight:800;letter-spacing:.3px}
+
+  .msg{
+    display:flex;gap:10px;padding:7px 20px;position:relative;
+  }
+  .msg:hover{background:var(--hover)}
+  .msg.cont{padding-top:2px;padding-bottom:2px}
+  .avatar{
+    width:36px;height:36px;border-radius:6px;flex:none;color:#fff;font-size:13px;font-weight:800;
+    display:grid;place-items:center;letter-spacing:.2px;background:linear-gradient(135deg,var(--a1,#888),var(--a2,#555));
+    user-select:none;
+  }
+  .avatar.hidden{visibility:hidden;height:0;min-height:0}
+  .msg-body{flex:1;min-width:0;position:relative}
+  .msg-head{display:flex;align-items:baseline;gap:8px;line-height:1.35}
+  .msg-head .name{font-size:15px;font-weight:900;color:var(--text);cursor:pointer}
+  .msg-head .name:hover{text-decoration:underline}
+  .msg-head .time{font-size:12px;color:var(--faint);white-space:nowrap}
+  .msg-head .app-tag{
+    font-size:10px;font-weight:700;color:var(--muted);background:#f0f0f0;border-radius:3px;
+    padding:1px 4px;letter-spacing:.2px;text-transform:uppercase;
+  }
+  .msg-text{font-size:15px;line-height:1.46;color:var(--text);word-wrap:break-word}
+  .msg-text + .msg-text{margin-top:4px}
+  .mention{
+    color:var(--blue);background:var(--blue-soft);border-radius:3px;padding:0 2px;font-weight:700;
+    cursor:pointer;
+  }
+  .mention:hover{background:#d3ecf7}
+  .msg-text code{
+    font-family:Monaco,Menlo,Consolas,"Courier New",monospace;font-size:12.5px;
+    color:#e01e5a;background:#f8f8f8;border:1px solid #e0e0e0;border-radius:3px;
+    padding:1px 4px;white-space:nowrap;
+  }
+  .msg-text a{color:var(--blue);text-decoration:none}
+  .msg-text a:hover{text-decoration:underline}
+  .msg-text .emoji{font-size:16px;line-height:1}
+
+  .hover-time{
+    position:absolute;left:-58px;top:2px;font-size:11px;color:var(--faint);opacity:0;
+    white-space:nowrap;
+  }
+  .msg:hover .hover-time{opacity:1}
+
+  .msg-actions{
+    position:absolute;right:14px;top:-16px;display:none;align-items:center;gap:0;
+    background:#fff;border:1px solid #e2e2e2;border-radius:8px;box-shadow:var(--shadow);
+    padding:2px;z-index:2;
+  }
+  .msg:hover .msg-actions{display:flex}
+  .msg-actions button{width:32px;height:30px;border-radius:5px;display:grid;place-items:center;color:var(--muted)}
+  .msg-actions button:hover{background:#f0f0f0;color:var(--text)}
+  .msg-actions .ico{width:17px;height:17px}
+
+  .reactions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .reaction{
+    display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:12px;
+    background:#f0f0f0;border:1px solid transparent;font-size:12px;font-weight:700;color:#3f3e3f;
+  }
+  .reaction:hover{background:#e8e8e8;border-color:#d0d0d0}
+  .reaction .e{font-size:13px;line-height:1}
+  .reaction.me{background:var(--blue-soft);border-color:#84c9e8;color:var(--blue)}
+  .reaction.add{background:transparent;border:1px solid #ddd;color:var(--muted);opacity:0;padding:0 6px}
+  .msg:hover .reaction.add{opacity:1}
+  .reaction.add:hover{background:#f0f0f0}
+  .reaction .ico{width:14px;height:14px}
+
+  .thread-summary{
+    display:inline-flex;align-items:center;gap:8px;margin-top:7px;padding:2px 8px 2px 3px;
+    border-radius:8px;cursor:pointer;color:var(--blue);font-size:13px;font-weight:700;
+  }
+  .thread-summary:hover{background:#f2f8fc}
+  .thread-summary .faces{display:flex}
+  .thread-summary .faces .avatar{width:20px;height:20px;border-radius:4px;font-size:8px;border:2px solid #fff}
+  .thread-summary .faces .avatar + .avatar{margin-left:-7px}
+  .thread-summary .count{white-space:nowrap}
+  .thread-summary .last{font-weight:400;color:var(--muted);font-size:12px}
+
+  .file-card{
+    display:flex;gap:10px;align-items:flex-start;margin-top:6px;padding:10px 12px;
+    border:1px solid var(--border);border-radius:8px;max-width:520px;background:#fff;
+  }
+  .file-card:hover{border-color:#c5c5c5;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .file-ico{
+    width:40px;height:46px;border-radius:4px;background:#e01e5a;color:#fff;flex:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:5px;
+    font-size:9px;font-weight:800;letter-spacing:.4px;position:relative;overflow:hidden;
+  }
+  .file-ico::before{
+    content:"";position:absolute;top:0;right:0;border-width:0 12px 12px 0;
+    border-style:solid;border-color:#fff #fff #c4144c #c4144c;
+  }
+  .file-meta{min-width:0;padding-top:1px}
+  .file-name{font-size:14px;font-weight:700;color:var(--text)}
+  .file-name:hover{text-decoration:underline}
+  .file-sub{font-size:12px;color:var(--muted);margin-top:3px}
+  .file-sub .who{color:var(--text);font-weight:700}
+
+  .link-card{
+    margin-top:6px;border:1px solid var(--border);border-left:4px solid #36c5f0;border-radius:6px;
+    max-width:520px;padding:12px 14px;background:#fff;
+  }
+  .link-card:hover{border-color:#c5c5c5;border-left-color:#36c5f0;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .link-site{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .link-site .fav{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#e8912d,#c2410c);color:#fff;font-size:9px;font-weight:900;display:grid;place-items:center}
+  .link-title{font-size:14px;font-weight:700;color:var(--blue);margin-bottom:3px}
+  .link-desc{font-size:13px;color:var(--muted);line-height:1.4}
+
+  /* ---------------- composer ---------------- */
+  .composer-zone{flex:none;padding:0 20px 14px;position:relative}
+  .composer{
+    border:1px solid #8d8d8e;border-radius:8px;background:#fff;overflow:hidden;
+    transition:border-color .12s, box-shadow .12s;
+  }
+  .composer:focus-within{border-color:#1264a3;box-shadow:0 0 0 1px #1264a3}
+  .composer-input{
+    min-height:42px;max-height:180px;overflow-y:auto;padding:11px 12px 4px;
+    font-size:15px;line-height:1.4;outline:none;color:var(--text);
+  }
+  .composer-input:empty::before{content:attr(data-placeholder);color:#9b9b9b;pointer-events:none}
+  .composer-toolbar{
+    display:flex;align-items:center;gap:2px;padding:0 7px 7px;
+  }
+  .composer-toolbar .tb{
+    width:28px;height:28px;border-radius:4px;display:grid;place-items:center;color:var(--muted);
+    font-size:14px;font-weight:700;
+  }
+  .composer-toolbar .tb:hover{background:#f0f0f0;color:var(--text)}
+  .composer-toolbar .tb .ico{width:17px;height:17px}
+  .composer-toolbar .tb.on{background:#e8e8e8;color:var(--text)}
+  .composer-toolbar .sep{width:1px;height:20px;background:var(--border);margin:0 5px;flex:none}
+  .composer-toolbar .tb.bold{font-weight:900;font-size:15px}
+  .composer-toolbar .tb.ital{font-style:italic;font-family:Georgia,serif;font-size:16px}
+  .composer-toolbar .tb.strike{text-decoration:line-through;font-weight:400}
+  .composer-toolbar .grow{flex:1}
+  .send-btn{
+    width:30px;height:30px;border-radius:5px;background:var(--green);color:#fff;
+    display:grid;place-items:center;margin-left:4px;box-shadow:0 1px 2px rgba(0,0,0,.15);
+  }
+  .send-btn:hover{background:#148567}
+  .send-btn .ico{width:16px;height:16px}
+  .send-btn.disabled{background:#ddd;color:#fff;box-shadow:none}
+  .typing{
+    display:flex;align-items:center;gap:7px;padding:6px 2px 0;height:24px;
+    font-size:12px;color:var(--muted);
+  }
+  .typing .avatar{width:18px;height:18px;border-radius:4px;font-size:7px}
+  .typing .dots{display:inline-flex;gap:2px;margin-left:1px}
+  .typing .dots i{
+    width:3px;height:3px;border-radius:50%;background:var(--muted);display:block;
+    animation:blink 1.2s infinite;
+  }
+  .typing .dots i:nth-child(2){animation-delay:.2s}
+  .typing .dots i:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-1px)}}
+
+  /* ---------------- thread panel ---------------- */
+  .thread{
+    width:420px;flex:none;border-left:1px solid var(--border);background:#fff;
+    display:flex;flex-direction:column;min-width:0;
+  }
+  .thread-head{
+    height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;
+    border-bottom:1px solid var(--border);
+  }
+  .thread-head .titles{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+  .thread-head .t1{font-size:15px;font-weight:900}
+  .thread-head .t2{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thread-head .t2 b{font-weight:700;color:#3f3e3f}
+  .thread-head .icon-btn{margin-left:auto}
+  .thread-scroll{flex:1;overflow-y:auto;min-height:0}
+  .thread-scroll::-webkit-scrollbar{width:8px}
+  .thread-scroll::-webkit-scrollbar-thumb{background:#cfcfcf;border-radius:4px;border:2px solid #fff}
+
+  .thread-parent{background:#f8f7f8;border-bottom:1px solid var(--border);padding:14px 16px}
+  .thread-parent .msg{padding:0;background:none!important}
+  .thread-parent .msg:hover{background:none}
+  .thread-parent .msg-actions{display:none!important}
+  .replies-label{font-size:12px;color:var(--muted);padding:10px 16px 2px;font-weight:700}
+  .thread .msg{padding:6px 16px}
+  .thread .msg-actions{top:-14px;right:8px}
+  .thread .hover-time{display:none}
+
+  .thread-composer{flex:none;padding:8px 16px 14px;border-top:1px solid var(--border)}
+  .thread-composer .composer{border-color:#c5c5c5}
+  .thread-composer .composer-input{min-height:38px}
+  .also-send{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:2px 2px 8px}
+  .also-send input{accent-color:#1264a3;width:13px;height:13px}
+  .also-send b{color:#3f3e3f}
+  .thread-toolbar{display:flex;align-items:center;gap:2px}
+  .thread-toolbar .tb{
+    width:28px;height:28px;border-radius:4px;display:grid;place-items:center;color:var(--muted);font-size:14px;
+  }
+  .thread-toolbar .tb:hover{background:#f0f0f0;color:var(--text)}
+  .thread-toolbar .tb .ico{width:17px;height:17px}
+  .thread-toolbar .grow{flex:1}
+
+  .thread .file-card{max-width:100%;padding:8px 10px}
+  .thread .file-ico{width:32px;height:38px;font-size:8px}
+  .thread .msg-text{font-size:14px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-hash" viewBox="0 0 20 20"><path d="M7.2 3 5.4 17M14.6 3l-1.8 14M3.2 7.6h14M2.6 12.6h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 20 20"><path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-compose" viewBox="0 0 20 20"><path d="M13.6 3.3a1.8 1.8 0 0 1 2.6 0l.5.5a1.8 1.8 0 0 1 0 2.6l-8.3 8.3L4 15.6l.9-4.4 8.7-7.9Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m12.4 4.8 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="i-threads" viewBox="0 0 20 20"><path d="M3.5 5.2A2.2 2.2 0 0 1 5.7 3h8.6a2.2 2.2 0 0 1 2.2 2.2v5.1a2.2 2.2 0 0 1-2.2 2.2H9.4l-3.9 3v-3H5.7a2.2 2.2 0 0 1-2.2-2.2V5.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 6.7h6M7 9.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 20 20"><path d="M3.2 9.7 16.4 3.6c.6-.3 1.2.3.9.9l-6.1 13.2c-.3.7-1.3.7-1.6 0l-2-4.6-4.4-1.8c-.8-.3-.8-1.3 0-1.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m7.6 11.1 4.7-4.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 20 20"><path d="M10 3a4.2 4.2 0 0 0-4.2 4.2v2.7L4 12.8h12l-1.8-2.9V7.2A4.2 4.2 0 0 0 10 3Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.3 15.2a1.8 1.8 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 3.8v12.4M3.8 10h12.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m12.9 12.9 3.9 3.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-star" viewBox="0 0 20 20"><path d="m10 2.6 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.6Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-users" viewBox="0 0 20 20"><circle cx="7.3" cy="6.6" r="2.8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.4 16.2c0-2.7 2.2-4.4 4.9-4.4s4.9 1.7 4.9 4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M13.2 4.1a2.8 2.8 0 0 1 0 5.1M14.3 12.2c2 .5 3.3 1.9 3.3 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 20 20"><path d="M4 12.2V10a6 6 0 0 1 12 0v2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="3.1" y="11.6" width="3.4" height="5" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.5" y="11.6" width="3.4" height="5" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v4.2M10 6.4v.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 20 20"><path d="M10 4.2h.01M10 10h.01M10 15.8h.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-smile" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.2 8.1h.01M12.8 8.1h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M6.9 11.4a3.6 3.6 0 0 0 6.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-at" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12.9 10v1.3a2.4 2.4 0 0 0 4.7.5V10a7.6 7.6 0 1 0-3 6.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 20 20"><path d="M13.9 5.9 6.8 13a2.3 2.3 0 0 0 3.3 3.3l7.1-7.1a4 4 0 0 0-5.7-5.7L5 10a5.7 5.7 0 0 0 8 8l5.3-5.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1.8 -1.6) scale(.92)"/></symbol>
+    <symbol id="i-video" viewBox="0 0 20 20"><rect x="2.6" y="5.5" width="10" height="9" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m12.6 8.8 4.8-2.6v7.6l-4.8-2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 20 20"><rect x="7.6" y="2.6" width="4.8" height="8.4" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.8 9.4a5.2 5.2 0 0 0 10.4 0M10 14.6v2.8M7.2 17.4h5.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 20 20"><path d="M11 2.5 4.5 11h4l-1 6.5L15 9h-4l1-6.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-link" viewBox="0 0 20 20"><path d="M8.2 11.8 11.8 8.2M7 13.5l-1 .9a2.9 2.9 0 0 1-4-4l2.4-2.4a2.9 2.9 0 0 1 4 0M13 6.5l1-.9a2.9 2.9 0 0 1 4 4l-2.4 2.4a2.9 2.9 0 0 1-4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-list" viewBox="0 0 20 20"><path d="M8 5.5h9M8 10h9M8 14.5h9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3.5 5.5h.01M3.5 10h.01M3.5 14.5h.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-code" viewBox="0 0 20 20"><path d="m7 6.5-3.5 3.5L7 13.5M13 6.5l3.5 3.5L13 13.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <!-- ================= workspace rail ================= -->
+  <nav class="rail" aria-label="Workspaces">
+    <div class="ws logo active" title="Accord">A</div>
+    <div class="ws green" title="Northwind">N</div>
+    <div class="ws blue" title="Studio">S</div>
+    <div class="ws add" title="Add a workspace"><svg class="ico"><use href="#i-plus"/></svg></div>
+    <div class="spacer"></div>
+    <div class="rail-avatar" title="You (online)">YO<span class="presence"></span></div>
+  </nav>
+
+  <!-- ================= sidebar ================= -->
+  <aside class="sidebar">
+    <div class="side-head">
+      <span class="name">Accord</span>
+      <svg class="ico chev" aria-hidden="true"><use href="#i-chev-down"/></svg>
+      <button class="head-btn new-msg" title="New message"><svg class="ico"><use href="#i-compose"/></svg></button>
+    </div>
+
+    <button class="side-search">
+      <svg class="ico"><use href="#i-search"/></svg>
+      <span>Search Accord</span>
+      <kbd>⌘K</kbd>
+    </button>
+
+    <div class="side-scroll">
+      <button class="snav"><svg class="ico"><use href="#i-threads"/></svg> Threads <span class="badge">6</span></button>
+      <button class="snav"><svg class="ico"><use href="#i-headphones"/></svg> Huddles</button>
+      <button class="snav"><svg class="ico"><use href="#i-send"/></svg> Drafts &amp; sent</button>
+
+      <div class="sgroup">
+        <div class="sgroup-head">
+          <svg class="ico"><use href="#i-chev-down"/></svg> Channels
+          <button class="plus" title="Add channel"><svg class="ico" style="width:16px;height:16px"><use href="#i-plus"/></svg></button>
+        </div>
+        <button class="ch"><svg class="ico"><use href="#i-hash"/></svg><span class="label">announcements</span></button>
+        <button class="ch"><svg class="ico"><use href="#i-hash"/></svg><span class="label">design-crit</span></button>
+        <button class="ch"><svg class="ico"><use href="#i-hash"/></svg><span class="label">engineering</span><span class="badge">12</span></button>
+        <button class="ch unread"><svg class="ico"><use href="#i-hash"/></svg><span class="label">launch-room</span><span class="badge">3</span></button>
+        <button class="ch"><svg class="ico"><use href="#i-hash"/></svg><span class="label">random</span></button>
+        <button class="ch muted"><svg class="ico"><use href="#i-hash"/></svg><span class="label">support-triage</span></button>
+      </div>
+
+      <div class="sgroup">
+        <div class="sgroup-head">
+          <svg class="ico"><use href="#i-chev-down"/></svg> Direct messages
+          <button class="plus" title="Start a DM"><svg class="ico" style="width:16px;height:16px"><use href="#i-plus"/></svg></button>
+        </div>
+        <button class="ch">
+          <span class="dm-avatar" style="--a1:#e8912d;--a2:#c2410c">MC<i class="presence"></i></span>
+          <span class="label">Maya Chen</span>
+        </button>
+        <button class="ch">
+          <span class="dm-avatar" style="--a1:#36c5f0;--a2:#1d6fa3">SO<i class="presence"></i></span>
+          <span class="label">Sam Okafor</span>
+        </button>
+        <button class="ch">
+          <span class="dm-avatar" style="--a1:#7c5cff;--a2:#4c1d95">PR<i class="presence away"></i></span>
+          <span class="label">Priya Raman</span>
+        </button>
+        <button class="ch">
+          <span class="dm-avatar" style="--a1:#2eb67d;--a2:#0f7a52">JL<i class="presence"></i></span>
+          <span class="label">Jordan Lee</span>
+        </button>
+        <button class="ch">
+          <span class="dm-avatar" style="--a1:#e01e5a;--a2:#9d1238">DK<i class="presence busy"></i></span>
+          <span class="label">Dana Kim</span>
+        </button>
+      </div>
+
+      <div class="sgroup">
+        <div class="sgroup-head">
+          <svg class="ico"><use href="#i-chev-down"/></svg> Apps
+        </div>
+        <button class="ch"><svg class="ico"><use href="#i-bolt"/></svg><span class="label">GitHub</span></button>
+        <button class="ch"><svg class="ico"><use href="#i-bell"/></svg><span class="label">Reminders</span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= channel ================= -->
+  <main class="main">
+    <header class="chan-head">
+      <div class="chan-title">
+        <svg class="ico" aria-hidden="true"><use href="#i-hash"/></svg>
+        <span>launch-room</span>
+      </div>
+      <button class="icon-btn star-btn" title="Star channel"><svg class="ico"><use href="#i-star"/></svg></button>
+      <span class="divider"></span>
+      <div class="topic">Q4 launch · <b>ship Dec 18</b></div>
+      <div class="head-right">
+        <button class="huddle-btn"><svg class="ico"><use href="#i-headphones"/></svg> Huddle</button>
+        <button class="members"><svg class="ico" style="width:17px;height:17px"><use href="#i-users"/></svg> 24</button>
+        <button class="icon-btn" title="Channel details"><svg class="ico"><use href="#i-info"/></svg></button>
+        <button class="icon-btn" title="More"><svg class="ico"><use href="#i-more"/></svg></button>
+      </div>
+    </header>
+
+    <div class="messages">
+      <div class="date-divider"><button class="date-pill">Today</button></div>
+
+      <!-- Maya parent -->
+      <div class="msg">
+        <div class="avatar" style="--a1:#e8912d;--a2:#c2410c">MC</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Maya Chen</span>
+            <span class="time">9:41 AM</span>
+          </div>
+          <div class="msg-text">Morning all — final QA pass on the launch build is done. Two minor issues logged but neither blocks release. Full report is in the thread. 🎉</div>
+          <div class="reactions">
+            <button class="reaction me"><span class="e">✅</span> 7</button>
+            <button class="reaction"><span class="e">🚀</span> 4</button>
+            <button class="reaction"><span class="e">👀</span> 2</button>
+            <button class="reaction add" title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          </div>
+          <div class="thread-summary">
+            <span class="faces">
+              <span class="avatar" style="--a1:#36c5f0;--a2:#1d6fa3">SO</span>
+              <span class="avatar" style="--a1:#7c5cff;--a2:#4c1d95">PR</span>
+              <span class="avatar" style="--a1:#e01e5a;--a2:#9d1238">DK</span>
+            </span>
+            <span class="count">6 replies</span>
+            <span class="last">Last reply 2 min ago</span>
+          </div>
+        </div>
+        <div class="msg-actions">
+          <button title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button title="Reply in thread"><svg class="ico"><use href="#i-threads"/></svg></button>
+          <button title="Share"><svg class="ico"><use href="#i-link"/></svg></button>
+          <button title="More"><svg class="ico"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <!-- Priya attachment -->
+      <div class="msg">
+        <div class="avatar" style="--a1:#7c5cff;--a2:#4c1d95">PR</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Priya Raman</span>
+            <span class="time">9:44 AM</span>
+          </div>
+          <div class="msg-text">Wrapped the invite-flow edge cases too — expired links, seat limits, and the SSO fallback all pass now.</div>
+          <div class="file-card">
+            <div class="file-ico">PDF</div>
+            <div class="file-meta">
+              <div class="file-name">accord-launch-checklist.pdf</div>
+              <div class="file-sub">1.8 MB · PDF · <span class="who">Priya Raman</span></div>
+            </div>
+          </div>
+          <div class="reactions">
+            <button class="reaction"><span class="e">🙌</span> 3</button>
+            <button class="reaction add" title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          </div>
+        </div>
+        <div class="msg-actions">
+          <button title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button title="Reply in thread"><svg class="ico"><use href="#i-threads"/></svg></button>
+          <button title="Share"><svg class="ico"><use href="#i-link"/></svg></button>
+          <button title="More"><svg class="ico"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <!-- Jordan (grouped) -->
+      <div class="msg">
+        <div class="avatar" style="--a1:#2eb67d;--a2:#0f7a52">JL</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Jordan Lee</span>
+            <span class="time">9:52 AM</span>
+          </div>
+          <div class="msg-text">Pushed the copy fixes to staging — invite modal, empty states, tooltips, the whole set. Screenshots below are from the current build.</div>
+          <div class="reactions">
+            <button class="reaction"><span class="e">✨</span> 5</button>
+            <button class="reaction add" title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          </div>
+        </div>
+        <div class="msg-actions">
+          <button title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button title="Reply in thread"><svg class="ico"><use href="#i-threads"/></svg></button>
+          <button title="Share"><svg class="ico"><use href="#i-link"/></svg></button>
+          <button title="More"><svg class="ico"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <div class="msg cont">
+        <span class="hover-time">9:53 AM</span>
+        <div class="avatar hidden"></div>
+        <div class="msg-body">
+          <div class="msg-text">One open question: do we keep onboarding tips on by default for week one? I lean yes — flag is <code>onboarding_tips_v2</code> if anyone wants to test.</div>
+          <div class="reactions">
+            <button class="reaction"><span class="e">👀</span> 2</button>
+            <button class="reaction add" title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          </div>
+        </div>
+        <div class="msg-actions">
+          <button title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button title="Reply in thread"><svg class="ico"><use href="#i-threads"/></svg></button>
+          <button title="Share"><svg class="ico"><use href="#i-link"/></svg></button>
+          <button title="More"><svg class="ico"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <!-- Sam link card -->
+      <div class="msg">
+        <div class="avatar" style="--a1:#36c5f0;--a2:#1d6fa3">SO</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Sam Okafor</span>
+            <span class="time">9:57 AM</span>
+            <span class="app-tag">edited</span>
+          </div>
+          <div class="msg-text">Launch hub is live on staging for a final review — pricing page and the press kit are both in there.</div>
+          <div class="link-card">
+            <div class="link-site">
+              <span class="fav">A</span> accord.app
+            </div>
+            <div class="link-title">Accord — Q4 launch hub</div>
+            <div class="link-desc">Screenshots, messaging, pricing, and the press kit. Internal preview · password: <b>orbit</b></div>
+          </div>
+          <div class="reactions">
+            <button class="reaction"><span class="e">🔗</span> 2</button>
+            <button class="reaction add" title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          </div>
+        </div>
+        <div class="msg-actions">
+          <button title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button title="Reply in thread"><svg class="ico"><use href="#i-threads"/></svg></button>
+          <button title="Share"><svg class="ico"><use href="#i-link"/></svg></button>
+          <button title="More"><svg class="ico"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <div class="unread-divider"><span>NEW</span></div>
+
+      <!-- Dana -->
+      <div class="msg">
+        <div class="avatar" style="--a1:#e01e5a;--a2:#9d1238">DK</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Dana Kim</span>
+            <span class="time">10:02 AM</span>
+          </div>
+          <div class="msg-text"><span class="mention">@Maya</span> just approved the final screenshots — dropping them in the thread. Writing the release notes now, aiming to post in <span class="mention">#announcements</span> before standup tomorrow.</div>
+          <div class="reactions">
+            <button class="reaction"><span class="e">🎉</span> 6</button>
+            <button class="reaction"><span class="e">🚀</span> 4</button>
+            <button class="reaction add" title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          </div>
+        </div>
+        <div class="msg-actions">
+          <button title="Add reaction"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button title="Reply in thread"><svg class="ico"><use href="#i-threads"/></svg></button>
+          <button title="Share"><svg class="ico"><use href="#i-link"/></svg></button>
+          <button title="More"><svg class="ico"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-zone">
+      <div class="composer">
+        <div class="composer-input" contenteditable="true" role="textbox" aria-label="Message #launch-room" data-placeholder="Message #launch-room"></div>
+        <div class="composer-toolbar">
+          <button class="tb" title="Attach"><svg class="ico"><use href="#i-plus"/></svg></button>
+          <button class="tb bold" title="Bold">B</button>
+          <button class="tb ital" title="Italic">I</button>
+          <button class="tb strike" title="Strikethrough">S</button>
+          <span class="sep"></span>
+          <button class="tb" title="Link"><svg class="ico"><use href="#i-link"/></svg></button>
+          <button class="tb" title="Bulleted list"><svg class="ico"><use href="#i-list"/></svg></button>
+          <button class="tb" title="Code"><svg class="ico"><use href="#i-code"/></svg></button>
+          <span class="grow"></span>
+          <button class="tb" title="Mention someone"><svg class="ico"><use href="#i-at"/></svg></button>
+          <button class="tb" title="Emoji"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button class="tb" title="Record video clip"><svg class="ico"><use href="#i-video"/></svg></button>
+          <button class="tb" title="Record audio"><svg class="ico"><use href="#i-mic"/></svg></button>
+          <button class="send-btn disabled" title="Send"><svg class="ico"><use href="#i-send"/></svg></button>
+        </div>
+      </div>
+      <div class="typing">
+        <span class="avatar" style="--a1:#36c5f0;--a2:#1d6fa3">SO</span>
+        <span>Sam is typing</span>
+        <span class="dots"><i></i><i></i><i></i></span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= thread ================= -->
+  <aside class="thread">
+    <header class="thread-head">
+      <div class="icon-btn" style="color:#3f3e3f"><svg class="ico"><use href="#i-threads"/></svg></div>
+      <div class="titles">
+        <span class="t1">Thread</span>
+        <span class="t2"># <b>launch-room</b></span>
+      </div>
+      <button class="icon-btn" title="Close thread"><svg class="ico"><use href="#i-close"/></svg></button>
+    </header>
+
+    <div class="thread-scroll">
+      <div class="thread-parent">
+        <div class="msg">
+          <div class="avatar" style="--a1:#e8912d;--a2:#c2410c">MC</div>
+          <div class="msg-body">
+            <div class="msg-head">
+              <span class="name">Maya Chen</span>
+              <span class="time">9:41 AM</span>
+            </div>
+            <div class="msg-text">Morning all — final QA pass on the launch build is done. Two minor issues logged but neither blocks release. Full report is in the thread. 🎉</div>
+            <div class="reactions">
+              <button class="reaction me"><span class="e">✅</span> 7</button>
+              <button class="reaction"><span class="e">🚀</span> 4</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="replies-label">6 replies</div>
+
+      <div class="msg">
+        <div class="avatar" style="--a1:#36c5f0;--a2:#1d6fa3">SO</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Sam Okafor</span>
+            <span class="time">9:46 AM</span>
+          </div>
+          <div class="msg-text">Nice work. Any risk on the billing edge cases before we flip the flag?</div>
+        </div>
+      </div>
+
+      <div class="msg">
+        <div class="avatar" style="--a1:#e8912d;--a2:#c2410c">MC</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Maya Chen</span>
+            <span class="time">9:48 AM</span>
+          </div>
+          <div class="msg-text">Low. Priya covered invoicing + proration in the last pass, and the two open issues are both cosmetic.</div>
+        </div>
+      </div>
+
+      <div class="msg">
+        <div class="avatar" style="--a1:#7c5cff;--a2:#4c1d95">PR</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Priya Raman</span>
+            <span class="time">9:52 AM</span>
+          </div>
+          <div class="msg-text">Can confirm — full report attached. One flaky test, unrelated to launch.</div>
+          <div class="file-card">
+            <div class="file-ico">PDF</div>
+            <div class="file-meta">
+              <div class="file-name">final-qa-report.pdf</div>
+              <div class="file-sub">642 KB · PDF</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="msg">
+        <div class="avatar" style="--a1:#2eb67d;--a2:#0f7a52">JL</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Jordan Lee</span>
+            <span class="time">9:54 AM</span>
+          </div>
+          <div class="msg-text">Added the screenshots to the launch hub. The empty-state copy reads much better now.</div>
+        </div>
+      </div>
+
+      <div class="msg">
+        <div class="avatar" style="--a1:#e01e5a;--a2:#9d1238">DK</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Dana Kim</span>
+            <span class="time">10:00 AM</span>
+          </div>
+          <div class="msg-text"><span class="mention">@Maya</span> threads are looking clean. I'll fold these notes into the release post.</div>
+          <div class="reactions">
+            <button class="reaction"><span class="e">💜</span> 2</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="msg">
+        <div class="avatar" style="--a1:#36c5f0;--a2:#1d6fa3">SO</div>
+        <div class="msg-body">
+          <div class="msg-head">
+            <span class="name">Sam Okafor</span>
+            <span class="time">10:03 AM</span>
+          </div>
+          <div class="msg-text">Perfect. Nothing blocking from my side — go for launch. 🚀</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="thread-composer">
+      <label class="also-send"><input type="checkbox" checked> Also send to <b>#launch-room</b></label>
+      <div class="composer">
+        <div class="composer-input" contenteditable="true" role="textbox" aria-label="Reply" data-placeholder="Reply…"></div>
+        <div class="thread-toolbar">
+          <button class="tb" title="Attach"><svg class="ico"><use href="#i-paperclip"/></svg></button>
+          <button class="tb" title="Bold" style="font-weight:900">B</button>
+          <button class="tb ital" title="Italic" style="font-style:italic;font-family:Georgia,serif">I</button>
+          <button class="tb" title="Emoji"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <span class="grow"></span>
+          <button class="send-btn disabled" title="Send reply"><svg class="ico"><use href="#i-send"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  document.querySelectorAll('.composer-input').forEach((input) => {
+    const send = input.closest('.composer').querySelector('.send-btn');
+    input.addEventListener('input', () => {
+      send.classList.toggle('disabled', !input.textContent.trim());
+    });
+  });
+</script>
+
+</body>
+</html>
