@@ -18,6 +18,12 @@ function loadSecret(): string {
   return generated;
 }
 
+function megabytes(name: string, fallback: number): number {
+  const value = Number(process.env[name] || fallback);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be a number of megabytes`);
+  return value * 1024 * 1024;
+}
+
 export const env = {
   port: Number(process.env.PORT || 3000),
   dataDir,
@@ -28,4 +34,7 @@ export const env = {
   appOrigin: process.env.APP_ORIGIN || '',
   isProduction: (process.env.NODE_ENV || 'development') === 'production',
   sessionDays: Number(process.env.SESSION_DAYS || 30),
+  maxUploadBytes: megabytes('MAX_UPLOAD_MB', 50),
+  userStorageBytes: megabytes('USER_STORAGE_MB', 1024),
+  minFreeDiskBytes: megabytes('MIN_FREE_DISK_MB', 5120),
 };

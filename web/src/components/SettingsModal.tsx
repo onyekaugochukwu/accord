@@ -1231,8 +1231,9 @@ function WorkspaceTab({
       <div className="rules-box">
         <h4>Privacy &amp; storage</h4>
         <p className="muted small">
-          Chat attachments are stored in each sender’s browser (OPFS) and referenced by name and hash only. The server
-          stores messages, extracted knowledge-base text, and embeddings. No raw PDFs, audio, or video are uploaded.
+          The server stores messages, chat attachments, knowledge-base PDFs, extracted text, and embeddings. Only people
+          who can read a channel can open its files, and deleting a message deletes its files. Audio and video added to
+          the knowledge base are transcribed in your browser and never uploaded. Database backups do not include files.
         </p>
       </div>
 

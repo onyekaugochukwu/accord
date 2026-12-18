@@ -37,7 +37,7 @@ import { getSmtpConfig, saveSmtpConfig, sendTestEmail, smtpSummary } from '../em
 import { audit } from '../audit.js';
 import { resetMfa } from '../mfa.js';
 import { backupPath, createBackup, listBackups, pruneBackups, removeBackup } from '../backup.js';
-import { clearRelaysForWorkspace } from '../relay.js';
+import { sweepStoredFiles } from '../files.js';
 import { runRetentionCleanup } from '../retention.js';
 import { listEvals, runEval } from '../ai/eval.js';
 
@@ -767,7 +767,7 @@ adminRouter.post('/workspace/delete', (req, res) => {
     db.exec('ROLLBACK');
     throw error;
   }
-  clearRelaysForWorkspace(workspace.id);
+  sweepStoredFiles();
   disconnectWorkspaceSockets(workspace.id);
   try {
     db.exec('VACUUM');

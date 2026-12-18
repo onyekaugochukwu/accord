@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { embedTexts, type ProviderConfig } from './ai/providers.js';
+import { markFileAttached, sweepStoredFiles } from './files.js';
 import { splitText } from './search.js';
 import { HttpError, newId, normalizeTags, now, safeJson } from './util.js';
 
@@ -16,6 +17,7 @@ export interface CreateKbDocumentInput {
   sourceUrl?: string | null;
   tags?: string[];
   chunks: KbChunkInput[];
+  fileId?: string | null;
 }
 
 export interface KbDocumentRow {
@@ -33,6 +35,7 @@ export interface KbDocumentRow {
   sync_interval_hours: number;
   last_synced_at: number | null;
   chunk_count: number;
+  file_id: string | null;
 }
 
 const MAX_CHUNKS = 600;
@@ -70,8 +73,8 @@ export async function createKbDocument(
   try {
     db.prepare(
       `INSERT INTO kb_documents
-        (id,workspace_id,title,source_type,source_url,tags,created_by,created_at,updated_at,version,chunk_count)
-       VALUES (?,?,?,?,?,?,?,?,?,1,0)`,
+        (id,workspace_id,title,source_type,source_url,tags,created_by,created_at,updated_at,version,chunk_count,file_id)
+       VALUES (?,?,?,?,?,?,?,?,?,1,0,?)`,
     ).run(
       id,
       input.workspaceId,
@@ -82,7 +85,9 @@ export async function createKbDocument(
       input.createdBy,
       now(),
       now(),
+      input.fileId ?? null,
     );
+    if (input.fileId) markFileAttached(input.fileId);
 
     const insertChunk = db.prepare(
       `INSERT INTO kb_chunks (document_id,workspace_id,ord,text,meta,embedding,dim,embedding_model)
@@ -165,6 +170,7 @@ export function listKbDocuments(workspaceId: string) {
     syncIntervalHours: Number(row.sync_interval_hours) || 24,
     lastSyncedAt: row.last_synced_at,
     chunkCount: row.chunk_count,
+    hasFile: Boolean(row.file_id),
     embeddedCount: Number(row.embedded_count) || 0,
   }));
 }
@@ -173,6 +179,7 @@ export function deleteKbDocument(workspaceId: string, documentId: string): boole
   const result = db
     .prepare('DELETE FROM kb_documents WHERE id=? AND workspace_id=?')
     .run(documentId, workspaceId);
+  sweepStoredFiles();
   return result.changes > 0;
 }
 

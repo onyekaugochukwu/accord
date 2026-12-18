@@ -12,7 +12,7 @@ import type {
 } from '../types';
 import { api, errorMessage } from '../lib/api';
 import { connectSocket, disconnectSocket, socket } from '../lib/socket';
-import type { StoredAttachment } from '../lib/opfs';
+import type { UploadedFile } from '../lib/files';
 import { Sidebar } from './Sidebar';
 import { useI18n } from '../i18n';
 import { ChannelView } from './ChannelView';
@@ -805,40 +805,26 @@ export function Workspace({
     [],
   );
 
-  async function sendMessage(body: string, attachments: StoredAttachment[], anonymous = false) {
+  async function sendMessage(body: string, attachments: UploadedFile[], anonymous = false) {
     if (!activeChannel) return;
     const result = await api<{ message: Message }>(`/channels/${activeChannel.id}/messages`, {
       body: {
         body,
         anonymous,
-        attachments: attachments.map((attachment) => ({
-          name: attachment.name,
-          mime: attachment.mime,
-          size: attachment.size,
-          sha256: attachment.sha256,
-          relayId: attachment.relayId,
-          relayKey: attachment.relayKey,
-          relayIv: attachment.relayIv,
-          relayExpiresAt: attachment.relayExpiresAt,
-        })),
+        attachments: attachments.map(({ fileId }) => ({ fileId })),
       },
     });
     setMessages((current) => dedupeAppend(current, result.message));
     markRead(activeChannel.id);
   }
 
-  async function sendReply(body: string, attachments: StoredAttachment[]) {
+  async function sendReply(body: string, attachments: UploadedFile[]) {
     if (!activeChannel || !thread) return;
     const result = await api<{ message: Message }>(`/channels/${activeChannel.id}/messages`, {
       body: {
         body,
         threadParentId: thread.parent.id,
-        attachments: attachments.map((attachment) => ({
-          name: attachment.name,
-          mime: attachment.mime,
-          size: attachment.size,
-          sha256: attachment.sha256,
-        })),
+        attachments: attachments.map(({ fileId }) => ({ fileId })),
       },
     });
     if (!socket.connected) {

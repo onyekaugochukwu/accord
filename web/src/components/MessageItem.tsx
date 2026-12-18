@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../lib/api';
 import type { Attachment, Message, User } from '../types';
 import { fmtTime, renderBody, formatBytes, safeUrl } from '../lib/format';
-import { hasLocalFile, openLocalFile } from '../lib/opfs';
-import { decryptFile, downloadRelay } from '../lib/relay';
+import { openLocalFile } from '../lib/opfs';
+import { citationHref } from '../lib/files';
+import { fmtClock } from '../lib/text';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { useI18n } from '../i18n';
@@ -113,46 +114,12 @@ export function MessageItem({
     }
   }
 
-  async function openAttachment(attachment: Attachment) {
-    if (attachment.relayId) {
-      try {
-        const encrypted = await downloadRelay(attachment.relayId);
-        if (!attachment.relayKey || !attachment.relayIv) {
-          onNotice('This temporary file is missing its decryption key.', 'warn');
-          return;
-        }
-        const blob = await decryptFile(
-          encrypted,
-          attachment.relayKey,
-          attachment.relayIv,
-          attachment.mime,
-        );
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = attachment.name;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      } catch (err) {
-        onNotice(err instanceof Error ? err.message : 'Could not download the temporary file.', 'warn');
-      }
-      return;
-    }
-    if (!attachment.sha256) {
-      onNotice('This attachment is local-only and has no local copy.', 'warn');
-      return;
-    }
-    if (!(await hasLocalFile(attachment.sha256))) {
-      onNotice(
-        'Local-only attachment: the file lives on the sender’s device and was never uploaded to the server.',
-        'info',
-      );
-      return;
-    }
-    const opened = await openLocalFile(attachment.sha256, attachment.name);
-    if (!opened) onNotice('Could not open the local copy of this file.', 'warn');
+  async function openOlderAttachment(attachment: Attachment) {
+    if (attachment.sha256 && (await openLocalFile(attachment.sha256, attachment.name))) return;
+    onNotice(
+      'This file was sent before Accord stored files on the server. Only the sender may still have it, so ask them to send it again.',
+      'info',
+    );
   }
 
   async function sendFeedback(helpful: boolean) {
@@ -295,38 +262,40 @@ export function MessageItem({
           </button>
         ) : null}
 
-        {message.attachments.map((attachment) => (
-          <button
-            className="file-card"
-            key={attachment.id}
-            onClick={() => void openAttachment(attachment)}
-            title={
-              attachment.relayId
-                ? 'Encrypted temporary share. Stored in server memory for 24 hours, not on disk.'
-                : attachment.localOnly
-                  ? 'Stored in your browser (OPFS). Never uploaded to the server.'
-                  : 'Attachment'
-            }
-          >
-            <span className="file-ico">
-              <Icon name="file" size={18} />
-            </span>
-            <span className="file-meta">
-              <span className="file-name">{attachment.name}</span>
-              <span className="file-sub">
-                {formatBytes(attachment.size)} ·{' '}
-                {attachment.relayId
-                  ? `temporary share${attachment.relayExpiresAt ? ` · expires ${new Date(attachment.relayExpiresAt).toLocaleString()}` : ''}`
-                  : attachment.localOnly
-                    ? 'local-only (your browser)'
-                    : 'attachment'}
+        {message.attachments.map((attachment) => {
+          const content = (
+            <>
+              <span className="file-ico">
+                <Icon name="file" size={18} />
               </span>
-            </span>
-            <span className="file-open">
-              <Icon name={attachment.relayId ? 'globe' : attachment.localOnly ? 'lock' : 'download'} size={15} />
-            </span>
-          </button>
-        ))}
+              <span className="file-meta">
+                <span className="file-name">{attachment.name}</span>
+                <span className="file-sub">
+                  {formatBytes(attachment.size)}
+                  {attachment.fileId ? '' : ' · on the sender’s device only'}
+                </span>
+              </span>
+              <span className="file-open">
+                <Icon name={attachment.fileId ? 'download' : 'lock'} size={15} />
+              </span>
+            </>
+          );
+          return attachment.fileId ? (
+            <a
+              className="file-card"
+              key={attachment.id}
+              href={`/api/files/${attachment.fileId}`}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              {content}
+            </a>
+          ) : (
+            <button className="file-card" key={attachment.id} onClick={() => void openOlderAttachment(attachment)}>
+              {content}
+            </button>
+          );
+        })}
 
         {Array.isArray(message.metadata?.citations) && message.metadata.citations.length ? (
           <details className="msg-citations">
@@ -338,8 +307,8 @@ export function MessageItem({
               {message.metadata.citations.map((citation) => (
                 <li key={citation.label}>
                   <span className="cite-label">[{citation.label}]</span>{' '}
-                  {safeUrl(citation.url) ? (
-                    <a href={safeUrl(citation.url)!} target="_blank" rel="noreferrer noopener">
+                  {citationHref(citation) ? (
+                    <a href={citationHref(citation)!} target="_blank" rel="noreferrer noopener">
                       {citation.title}
                     </a>
                   ) : (
@@ -349,8 +318,7 @@ export function MessageItem({
                   {citation.start !== undefined && citation.start !== null ? (
                     <span className="cite-meta">
                       {' '}
-                      · @ {Math.floor(citation.start / 60)}:
-                      {String(Math.round(citation.start % 60)).padStart(2, '0')}
+                      · @ {fmtClock(citation.start)}
                     </span>
                   ) : null}
                   {citation.excerpt ? <p className="cite-excerpt">{citation.excerpt}</p> : null}

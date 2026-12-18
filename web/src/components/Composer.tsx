@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from '../types';
-import { readLocalBlob, storeLocalFile, type StoredAttachment } from '../lib/opfs';
-import { encryptFile, uploadRelay } from '../lib/relay';
+import { fileLimits, tooLargeMessage, uploadFile, type UploadedFile } from '../lib/files';
 import { formatBytes } from '../lib/format';
 import { Icon } from './Icon';
 import { MarkdownToolbar } from './MarkdownToolbar';
 import { useI18n } from '../i18n';
 
+interface PendingFile {
+  key: string;
+  file: File;
+  /** Set once uploaded, so retrying a failed send does not upload again. */
+  uploaded?: UploadedFile & { channelId: string };
+}
+
 interface Props {
   users: User[];
   placeholder: string;
   compact?: boolean;
-  onSubmit: (body: string, attachments: StoredAttachment[]) => Promise<void>;
+  onSubmit: (body: string, attachments: UploadedFile[]) => Promise<void>;
   onTyping?: () => void;
   onError?: (message: string) => void;
   autoFocus?: boolean;
@@ -34,13 +40,12 @@ export function Composer({
 }: Props) {
   const { t } = useI18n();
   const [value, setValue] = useState('');
-  const [pending, setPending] = useState<StoredAttachment[]>([]);
+  const [pending, setPending] = useState<PendingFile[]>([]);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [attaching, setAttaching] = useState(false);
-  const [shareAcrossDevices, setShareAcrossDevices] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -118,23 +123,21 @@ export function Composer({
   }
 
   async function handleFiles(files: FileList | null) {
-    if (!files?.length) return;
-    setAttaching(true);
+    // Copied first: clearing the input below also empties the live FileList.
+    const picked = [...(files ?? [])];
+    if (fileRef.current) fileRef.current.value = '';
+    if (!picked.length) return;
     setError('');
     try {
-      for (const file of [...files].slice(0, 5)) {
-        const stored = await storeLocalFile(file);
-        setPending((current) =>
-          current.some((item) => item.sha256 === stored.sha256) ? current : [...current, stored].slice(0, 5),
-        );
-      }
+      const limits = await fileLimits();
+      const tooLarge = picked.map((file) => tooLargeMessage(file, limits)).find(Boolean);
+      if (tooLarge) throw new Error(tooLarge);
+      const added = picked.map((file) => ({ key: crypto.getRandomValues(new Uint32Array(2)).join('-'), file }));
+      setPending((current) => [...current, ...added].slice(0, 5));
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not store the file locally';
+      const message = err instanceof Error ? err.message : 'Could not attach the file';
       setError(message);
       onError?.(message);
-    } finally {
-      setAttaching(false);
-      if (fileRef.current) fileRef.current.value = '';
     }
   }
 
@@ -148,40 +151,30 @@ export function Composer({
     setBusy(true);
     setError('');
     try {
-      let outgoing = pending;
-      if (pending.length && shareAcrossDevices) {
-        const shared: StoredAttachment[] = [];
-        for (const attachment of pending) {
-          const blob = await readLocalBlob(attachment.sha256);
-          if (!blob) throw new Error(`Could not read ${attachment.name} for sharing`);
-          const encrypted = await encryptFile(blob);
-          const uploaded = await uploadRelay({
-            channelId,
-            name: attachment.name,
-            mime: attachment.mime,
-            data: encrypted.data,
-          });
-          shared.push({
-            ...attachment,
-            relayId: uploaded.relayId,
-            relayKey: encrypted.key,
-            relayIv: encrypted.iv,
-            relayExpiresAt: uploaded.expiresAt,
-          });
+      const outgoing: UploadedFile[] = [];
+      setUploading(pending.length > 0);
+      for (const item of pending) {
+        let uploaded = item.uploaded;
+        if (uploaded?.channelId !== channelId) {
+          uploaded = { ...(await uploadFile(item.file, { purpose: 'attachment', channelId })), channelId };
+          const done = uploaded;
+          setPending((current) =>
+            current.map((entry) => (entry.key === item.key ? { ...entry, uploaded: done } : entry)),
+          );
         }
-        outgoing = shared;
+        outgoing.push(uploaded);
       }
       await onSubmit(body, outgoing);
       setValue('');
       setPending([]);
       setMentionOpen(false);
       setEmojiOpen(false);
-      setShareAcrossDevices(false);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Message failed to send';
       setError(message);
     } finally {
       setBusy(false);
+      setUploading(false);
     }
   }
 
@@ -200,15 +193,16 @@ export function Composer({
         {pending.length ? (
           <div className="pending-attachments">
             {pending.map((attachment) => (
-              <span className="pending-file" key={attachment.sha256} title={t('composer.attachmentsLocal')}>
+              <span className="pending-file" key={attachment.key}>
                 <Icon name="file" size={14} />
-                <span className="pending-name">{attachment.name}</span>
-                <span className="pending-size">{formatBytes(attachment.size)}</span>
+                <span className="pending-name">{attachment.file.name}</span>
+                <span className="pending-size">{formatBytes(attachment.file.size)}</span>
                 <button
                   onClick={() =>
-                    setPending((current) => current.filter((item) => item.sha256 !== attachment.sha256))
+                    setPending((current) => current.filter((item) => item.key !== attachment.key))
                   }
-                  aria-label={`Remove ${attachment.name}`}
+                  aria-label={`Remove ${attachment.file.name}`}
+                  disabled={busy}
                 >
                   ✕
                 </button>
@@ -277,7 +271,7 @@ export function Composer({
         ) : null}
 
         <div className="composer-toolbar">
-          <button className="tb" title={t('composer.attachLocal')} onClick={() => fileRef.current?.click()}>
+          <button className="tb" title={t('composer.attach')} onClick={() => fileRef.current?.click()}>
             <Icon name="paperclip" size={17} />
           </button>
           <input
@@ -306,25 +300,10 @@ export function Composer({
           </button>
         </div>
       </div>
-      {pending.length ? (
-        <label className="check-row composer-share">
-          <input
-            type="checkbox"
-            checked={shareAcrossDevices}
-            onChange={(event) => setShareAcrossDevices(event.target.checked)}
-          />
-          <span>
-            <strong>{t('composer.shareDevices')}</strong>
-            <small>
-              {t('composer.shareHelp')}
-            </small>
-          </span>
-        </label>
-      ) : null}
-      {attaching ? <div className="typing-line">{t('composer.storing')}</div> : null}
+      {uploading ? <div className="typing-line">{t('composer.uploading')}</div> : null}
       {error ? <div className="composer-error">{error}</div> : null}
       {pending.length ? (
-        <div className="composer-hint">{t('composer.attachmentsLocal')}</div>
+        <div className="composer-hint">{t('composer.attachmentsStored')}</div>
       ) : null}
     </div>
   );

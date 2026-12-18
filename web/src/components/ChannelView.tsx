@@ -22,7 +22,7 @@ interface Props {
   isAdmin: boolean;
   onSend: (
     body: string,
-    attachments: import('../lib/opfs').StoredAttachment[],
+    attachments: import('../lib/files').UploadedFile[],
     anonymous?: boolean,
   ) => Promise<void>;
   onReact: (message: Message, emoji: string) => void;

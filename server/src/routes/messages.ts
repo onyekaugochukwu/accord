@@ -23,7 +23,7 @@ import {
   channelMemberIds,
   reviewersForChannel,
 } from '../access.js';
-import { relayMetadata } from '../relay.js';
+import { claimableFile, sweepStoredFiles } from '../files.js';
 import {
   notifyAnnouncement,
   notifyBroadcast,
@@ -177,14 +177,7 @@ messageRouter.post(
 );
 
 const attachmentSchema = z.object({
-  name: z.string().min(1).max(200),
-  mime: z.string().max(120).optional(),
-  size: z.number().nonnegative().max(2_000_000_000).optional(),
-  sha256: z.string().max(128).optional(),
-  relayId: z.string().uuid().optional(),
-  relayKey: z.string().max(200).optional(),
-  relayIv: z.string().max(100).optional(),
-  relayExpiresAt: z.number().optional(),
+  fileId: z.string({ required_error: 'Reload Accord to attach files.' }).uuid(),
 });
 
 const createMessageSchema = z.object({
@@ -206,18 +199,14 @@ messageRouter.post(
     if (channel.is_announcements && req2.user!.role !== 'admin') {
       throw new HttpError(403, 'Only admins can post in an announcement channel');
     }
-    for (const attachment of input.attachments ?? []) {
-      if (!attachment.relayId) continue;
-      const relay = relayMetadata(attachment.relayId);
-      if (
-        !relay ||
-        relay.workspaceId !== req2.user!.workspaceId ||
-        relay.channelId !== channel.id ||
-        relay.uploaderId !== req2.user!.id
-      ) {
-        throw new HttpError(400, 'A temporary file link is invalid or has expired');
-      }
-    }
+    const files = [...new Set((input.attachments ?? []).map((attachment) => attachment.fileId))].map((fileId) =>
+      claimableFile(fileId, {
+        workspaceId: req2.user!.workspaceId,
+        uploaderId: req2.user!.id,
+        purpose: 'attachment',
+        channelId: channel.id,
+      }),
+    );
 
     if (input.threadParentId) {
       const parent = getMessageRow(input.threadParentId);
@@ -247,7 +236,7 @@ messageRouter.post(
       threadParentId: input.threadParentId ?? null,
       kind: 'user',
       anonymous,
-      attachments: input.attachments ?? [],
+      files,
     });
 
     if (body) {
@@ -396,6 +385,7 @@ messageRouter.delete(
       throw new HttpError(403, 'You cannot delete this message');
     }
     db.prepare("UPDATE messages SET body='', deleted_at=? WHERE id=?").run(now(), row.id);
+    sweepStoredFiles();
     if (row.kind === 'ai_answer') {
       db.prepare('DELETE FROM approved_answers WHERE answer_message_id=?').run(row.id);
     }

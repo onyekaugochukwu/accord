@@ -1,5 +1,6 @@
 import { allWorkspaces, db, workspaceSettings, type WorkspaceRow } from './db.js';
 import { audit } from './audit.js';
+import { sweepStoredFiles } from './files.js';
 import { now } from './util.js';
 
 export function runRetentionCleanup(workspace?: WorkspaceRow): void {
@@ -16,6 +17,7 @@ export function runRetentionCleanup(workspace?: WorkspaceRow): void {
       )
       .run(now(), cutoff, current.id);
     if (result.changes > 0) {
+      sweepStoredFiles();
       audit({
         workspaceId: current.id,
         action: 'retention.cleanup',

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Citation, Draft, User, WorkspaceSettings } from '../types';
 import { api, errorMessage } from '../lib/api';
 import { fmtRelative, fmtTime, safeUrl } from '../lib/format';
+import { citationHref } from '../lib/files';
+import { fmtClock } from '../lib/text';
 import { Icon } from './Icon';
 import { MarkdownToolbar } from './MarkdownToolbar';
 import { useI18n } from '../i18n';
@@ -22,9 +24,7 @@ function citationMeta(citation: Citation): string {
   const parts: string[] = [];
   if (citation.page) parts.push(`page ${citation.page}`);
   if (citation.start !== undefined && citation.start !== null) {
-    const minutes = Math.floor(citation.start / 60);
-    const seconds = Math.round(citation.start % 60);
-    parts.push(`@ ${minutes}:${String(seconds).padStart(2, '0')}`);
+    parts.push(`@ ${fmtClock(citation.start)}`);
   }
   if (citation.approvedBy) parts.push(`approved by ${citation.approvedBy}`);
   return parts.join(' · ');
@@ -332,8 +332,8 @@ export function DraftCard({ draft, me, settings, onDraftChange, onNotice, onJump
             {draft.citations.map((citation) => (
               <li key={citation.label}>
                 <span className="cite-chip">[{citation.label}]</span>
-                {safeUrl(citation.url) ? (
-                  <a href={safeUrl(citation.url)!} target="_blank" rel="noreferrer noopener">
+                {citationHref(citation) ? (
+                  <a href={citationHref(citation)!} target="_blank" rel="noreferrer noopener">
                     {citation.title}
                   </a>
                 ) : (

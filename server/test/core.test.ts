@@ -7,13 +7,14 @@ import { test } from 'node:test';
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'accord-test-'));
 
 const { hashPassword, verifyPassword, encryptSecret, decryptSecret } = await import('../src/crypto.js');
-const { splitText, ftsTerms, hybridSearch } = await import('../src/search.js');
+const { splitText, ftsTerms, hybridSearch, KEYWORD_SEARCH_SQL } = await import('../src/search.js');
 const { db, defaultSettings, runWithWorkspace } = await import('../src/db.js');
 const { insertMessage } = await import('../src/services/messages.js');
 const { broadcastMentionScope } = await import('../src/services/mentions.js');
 const { canUseBroadcastMentions } = await import('../src/access.js');
 const { checkAiAllowance } = await import('../src/limits.js');
 const { embedTexts, chatComplete } = await import('../src/ai/providers.js');
+const { generateDraft, getDraft } = await import('../src/ai/draft.js');
 const { cosineSimilarity, now } = await import('../src/util.js');
 
 const workspaceId = '11111111-1111-4111-8111-111111111111';
@@ -255,4 +256,48 @@ test('broadcast mention permissions follow workspace settings', () => {
     canUseBroadcastMentions(member, { broadcastMentionPermission: 'members' }),
     true,
   );
+});
+
+test('keyword search starts from the FTS index, not a scan of the workspace chunks', () => {
+  const plan = db
+    .prepare(`EXPLAIN QUERY PLAN ${KEYWORD_SEARCH_SQL}`)
+    .all('"deadline"', workspaceId) as unknown as { detail: string }[];
+  assert.match(plan[0]?.detail ?? '', /kb_chunks_fts/);
+});
+
+test('draft prompts name the asker only when the question is not anonymous', async () => {
+  const channelId = '55555555-5555-4555-8555-555555555555';
+  const userId = 'named-asker';
+  db.prepare(
+    `INSERT INTO channels (id,workspace_id,name,type,topic,is_questions,kb_scopes,created_at)
+     VALUES (?,?,'anonymity','channel','',1,'[]',?)`,
+  ).run(channelId, workspaceId, now());
+  db.prepare(
+    `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+     VALUES (?,?,'asker@example.com','Zephyrine Quill','*','member','#1264a3,#0b4f80',?)`,
+  ).run(userId, workspaceId, now());
+  db.prepare(
+    `INSERT INTO provider_configs (workspace_id,kind,provider,model,updated_at)
+     VALUES (?,'chat','mock','mock-chat',?)`,
+  ).run(workspaceId, now());
+
+  // The mock provider echoes the start of the prompt, so the draft shows what was sent.
+  const draftFor = async (anonymous: boolean) => {
+    const message = insertMessage({ channelId, userId, body: 'What is osmosis?', anonymous });
+    const draftId = `draft-${anonymous}`;
+    db.prepare(
+      `INSERT INTO ai_drafts
+        (id,workspace_id,channel_id,question_message_id,requested_by,status,question_text,created_at,updated_at)
+       VALUES (?,?,?,?,?,'drafting','What is osmosis?',?,?)`,
+    ).run(draftId, workspaceId, channelId, message.id, userId, now(), now());
+    await generateDraft(draftId);
+    const draft = getDraft(draftId)!;
+    assert.equal(draft.status, 'ready', draft.error ?? undefined);
+    return draft.draft;
+  };
+
+  const anonymousDraft = await draftFor(true);
+  assert.match(anonymousDraft, /What is osmosis\?/);
+  assert.doesNotMatch(anonymousDraft, /Zephyrine|Quill/);
+  assert.match(await draftFor(false), /Zephyrine Quill/);
 });

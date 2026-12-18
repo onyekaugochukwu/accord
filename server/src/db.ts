@@ -481,10 +481,26 @@ addColumn('channels', 'is_announcements', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channels', 'is_private', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channels', 'deleted_at', 'INTEGER');
 addColumn('channel_members', 'can_invite', 'INTEGER NOT NULL DEFAULT 0');
-addColumn('message_attachments', 'relay_id', 'TEXT');
-addColumn('message_attachments', 'relay_key', 'TEXT');
-addColumn('message_attachments', 'relay_iv', 'TEXT');
-addColumn('message_attachments', 'relay_expires_at', 'INTEGER');
+addColumn('message_attachments', 'file_id', 'TEXT');
+addColumn('kb_documents', 'file_id', 'TEXT');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS stored_files (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    uploader_id TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    channel_id TEXT,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    attached_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_stored_files_uploader ON stored_files(uploader_id);
+  CREATE INDEX IF NOT EXISTS idx_attachments_file ON message_attachments(file_id);
+  CREATE INDEX IF NOT EXISTS idx_kb_docs_file ON kb_documents(file_id);
+`);
 addColumn('messages', 'question_state', 'TEXT');
 addColumn('messages', 'anonymous', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('ai_drafts', 'prompt_version', 'INTEGER NOT NULL DEFAULT 1');

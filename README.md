@@ -2,7 +2,7 @@
 
 Self-hosted team chat (Slack-style) with a knowledge-base AI assistant that **never posts an answer without a human admin approving it**.
 
-Accord is built for a VPS or home server: SQLite is the only datastore, chat attachments stay in the sender's browser, and knowledge-base media is parsed in the admin's browser — the server receives only extracted text and embeddings.
+Accord is built for a VPS or home server: SQLite is the only database, and chat attachments and knowledge-base PDFs are plain files beside it in the data directory. Audio and video are transcribed in the admin's browser and never uploaded.
 
 ---
 
@@ -33,11 +33,10 @@ Accord is built for a VPS or home server: SQLite is the only datastore, chat att
 - Scheduled SQLite backups with retention, admin backup download, and a CLI restore path
 - Optional message retention (off = perpetual) and optional PII redaction before AI prompts
 - Full workspace deletion with typed-name confirmation and database compaction; backups remain separate
-- Cross-device file sharing option: client-side AES-GCM encrypted, memory-only server relay with a 24-hour TTL (no disk writes; local-only remains the default)
 - Editable composers with formatting, emoji, and an @-mention picker
 - Edit/delete your own messages; admins can edit published AI responses. A hover/right-click menu exposes message actions
 - Markdown rendering for messages and AI answers: headings, lists, quotes, links, inline code, and fenced code blocks with copy buttons
-- Local-only file attachments (OPFS with an IndexedDB fallback) — message rows contain only name, MIME type, size and hash
+- File attachments stored on the server, readable by anyone who can read the channel, with per-file and per-user limits
 - Responsive Slack-like UI (workspace rail, channel sidebar, thread panel)
 - Multiple workspaces per account with a workspace switcher, post-login workspace picker, and account-safe session switching
 - Channel options: star/reorder, public/private conversion, admin-controlled invitations, leave/join, and soft deletion
@@ -48,10 +47,10 @@ Accord is built for a VPS or home server: SQLite is the only datastore, chat att
 - First-run setup, invite-code registration, admin-created accounts, profile/password management
 
 ### Knowledge base
-- Admin sources: pasted text, PDF, audio, video, and web URLs
+- Admin sources: pasted text, PDF, Zoom transcripts (`.vtt`), audio, video, and web URLs
 - **PDF.js** extracts text with page numbers in the browser
 - **Whisper (Transformers.js)** transcribes audio/video in a Web Worker with timestamps; the first run downloads ~40 MB of model weights
-- Raw PDFs, audio, and video are never uploaded; only chunk text + metadata + embeddings reach the server
+- Original PDFs are stored on the server, so citations open the PDF at the cited page; audio and video are never uploaded
 - Hybrid retrieval: SQLite FTS5 keyword search + vector cosine similarity, fused with reciprocal-rank fusion
 - Tags and per-channel KB scopes (`cohort-1`, `general`, …) prevent answers from leaking across cohorts
 - Retrieval preview with scores, page numbers, and timestamps
@@ -102,7 +101,8 @@ Open `http://localhost:3000`, create the workspace, then configure providers in 
   docker compose start accord
   ```
   The script verifies SQLite integrity and that the file looks like an Accord backup before replacing the live database.
-- **Retention** defaults to forever (`0`). Setting a day limit soft-deletes older messages during a daily cleanup; it does not delete knowledge-base documents, backups, or files on users’ devices.
+- **Stored files are not in the database backups.** Copy `data/files/` as well; a restored database whose files are missing shows “This file is missing from the server”.
+- **Retention** defaults to forever (`0`). Setting a day limit soft-deletes older messages and deletes their attachments during a daily cleanup; it does not delete knowledge-base documents or backups.
 - **PII redaction** is off by default. When enabled, emails, phone numbers, ID-like strings, and long numeric strings are masked in the question and retrieved context before they are sent to the AI/web-search provider. Citations shown to admins remain original.
 - **Delete workspace** permanently removes the workspace, users, channels, messages, KB text/embeddings, groups, drafts, provider settings, sessions, and audit entries, then vacuums the database. Existing backups are not removed automatically; delete them separately if you need a full erase. Backups also cannot erase copies held by AI/search providers, reverse-proxy logs, or client devices.
 
@@ -142,7 +142,7 @@ NODE_ENV=production DATA_DIR=./data ACCORD_SECRET=... npm start
 
 The server serves `web/dist` and the API on `PORT` (default 3000).
 
-> Put Accord behind HTTPS (Caddy, nginx, Traefik…). OPFS, Web Crypto, and browser media APIs work best in a secure context. Chat attachments fall back to IndexedDB and random local keys on plain HTTP, but HTTPS is still strongly recommended.
+> Put Accord behind HTTPS (Caddy, nginx, Traefik…). Browser media APIs, push, and installation need a secure context. With nginx, set `client_max_body_size` to at least `MAX_UPLOAD_MB`.
 
 #### Caddy example
 
@@ -275,11 +275,13 @@ Open **Knowledge base** (admin only).
 
 - **Text** — paste notes; server chunks and embeds.
 - **PDF** — PDF.js extracts per-page text **in your browser**, preserving page citations.
-- **Audio / video** — decoded with Web Audio and transcribed by Whisper-tiny in a Web Worker. Timestamps become citations (`[S1] Lecture 04 @ 14:22`). The browser must be able to decode the audio track; if a video container fails, extract the audio first.
+- **Transcript** — a `.vtt` file, such as the “Audio transcript” Zoom saves with a cloud recording. Cue times become citation times. Speaker labels are removed unless the admin keeps them; names spoken aloud are not.
+- **Recording link** — optional for transcripts and audio/video. Citations link to it, so everyone who can read the answer sees the link and any passcode in it; it is not sent to the AI provider. YouTube, Vimeo, and direct video-file links open at the cited time. Zoom has no documented way to do that, so its links open at the start with the time shown beside them.
+- **Audio / video** — use this when there is no transcript. Decoded with Web Audio and transcribed by Whisper-tiny in a Web Worker. Timestamps become citations (`[S1] Lecture 04 @ 14:22`). The browser must be able to decode the audio track; if a video container fails, extract the audio first.
 - **URL** — the server fetches readable HTML once, strips scripts/styles, and stores only the text. Localhost/private IP literals are blocked; this is an admin-only feature, but review URLs before ingesting.
 - **Approved answers** — optionally saved by the approve/reject flow, tagged with the channel's scopes.
 
-Limits: 600 chunks per source, 8,000 characters per chunk, 6 MB of text per source. The raw source file is never uploaded.
+Limits: 600 chunks per source, 8,000 characters per chunk, 6 MB of text per source. Original PDFs are kept when they fit `MAX_UPLOAD_MB`; larger ones are indexed without the original. Audio and video are never uploaded.
 
 Whisper downloads model weights from Hugging Face on first use and caches them in the browser. The ONNX Runtime loader and WASM are self-hosted from `/ort/` (copied out of `node_modules` by `web/scripts/copy-ort.mjs`), so only the model weights require Hugging Face access; after the first transcription the browser cache makes it offline-capable. Set a different model at build time with `VITE_WHISPER_MODEL=…` (must be a Transformers.js-compatible ASR model).
 
@@ -292,15 +294,25 @@ Whisper downloads model weights from Hugging Face on first use and caches them i
 | Messages, channels, users, drafts, settings | Server SQLite (`data/accord.db`) |
 | KB extracted text, chunk metadata, embeddings | Server SQLite |
 | Provider API keys | Server SQLite, AES-256-GCM encrypted |
-| Chat attachments | Sender's browser by default (OPFS or IndexedDB); optionally a temporary encrypted relay held in server memory for 24 hours |
-| Raw PDF / audio / video for KB | Admin's browser only; never uploaded |
-| Temporary shared chat files | Server RAM only (AES-GCM ciphertext), purged after 24 hours or on restart; key/IV travel in message metadata |
+| Chat attachments | Server disk (`data/files/`), not encrypted |
+| PDFs for KB | Server disk (`data/files/`), not encrypted |
+| Raw audio / video for KB | Admin's browser only; never uploaded |
 | Whisper model weights | Browser cache |
 | Sessions | Server SQLite (token hash only) + HttpOnly cookie |
 
-Chat attachments are local-only by default and referenced by name/MIME/size/hash. A sender may opt into **Share files across devices** in the composer: the browser encrypts the file with AES-GCM, the ciphertext is held in an in-memory, per-workspace/TTL-capped relay, and recipients decrypt it with the key/IV carried in the message metadata. This is a temporary encrypted relay, not a zero-knowledge or P2P transport, and it never writes raw files to disk.
+Files are stored under random names in `data/files/` and served only after a permission check on every request:
 
-Back up `data/` (SQLite database plus `secret.key` if generated). There is no raw-media directory because none is created.
+- An attachment opens for anyone who can read its channel. Deleting the message deletes the file.
+- A knowledge-base PDF opens for reviewers, and for members once a published answer they can read cites it. They can then read the whole PDF, not only the cited page.
+- Images and PDFs open in the browser; every other type downloads.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MAX_UPLOAD_MB` | 50 | Largest single file |
+| `USER_STORAGE_MB` | 1024 | Attachments per user; knowledge-base PDFs do not count |
+| `MIN_FREE_DISK_MB` | 5120 | Uploads pause when free disk space would drop below this |
+
+Back up `data/` (SQLite database plus `secret.key` if generated). Include `data/files/`, which holds attachments and PDFs.
 
 ---
 
@@ -327,13 +339,14 @@ accord/
 │   │   ├── services/          message hydration, mentions, channel lists
 │   │   ├── db.ts              schema + settings
 │   │   ├── search.ts          FTS5 + vector hybrid retrieval
+│   │   ├── files.ts           attachment and PDF storage, quotas, cleanup
 │   │   ├── limits.ts          quotas and token budget
 │   │   └── realtime.ts        socket auth, rooms, presence
 │   └── test/                  node:test suites
 ├── web/                       React + Vite client
 │   └── src/
 │       ├── components/        shell, messages, composer, thread, drafts, modals
-│       ├── lib/               API, socket, OPFS, PDF/Whisper extraction, formatting
+│       ├── lib/               API, socket, files, transcripts, PDF/Whisper extraction, formatting
 │       └── workers/           Whisper Web Worker
 ├── Dockerfile / docker-compose.yml
 └── .env.example
@@ -358,7 +371,7 @@ The production build self-hosts the ONNX Runtime loader and WASM for Whisper (~2
 ## Known limitations / deliberate choices
 
 - **Multi-workspace accounts share credentials.** Memberships created for the same email/password can be switched without re-authenticating. Invite-based accounts with a different password are separate logins until the user changes the shared password.
-- **Chat attachments are local-only**, not P2P. Multi-device file sharing requires adding a WebRTC transport.
+- **Attachments sent before server storage was added** exist only in the sender's browser. The sender can still open them there; nobody else can.
 - **Dedupe reuse still requires approval**, interpreting “never auto-accepted” strictly. The LLM call is skipped; the admin can approve instantly.
 - **Rate limits are per user across the workspace**, not per question channel.
 - No huddles or native mobile apps yet.
@@ -366,7 +379,7 @@ The production build self-hosts the ONNX Runtime loader and WASM for Whisper (~2
 - The Mock provider is for demos/tests only.
 - Password-recovery email requires a working SMTP server; without it, admins can reset member passwords but users cannot self-recover.
 - PWA offline support is limited to the app shell; it is not a full offline chat client.
-- Roles/groups/private channels, the encrypted temporary file relay, CSV onboarding, invite restrictions, TOTP 2FA, session management, backups/restore, retention, PII redaction, full workspace deletion, anonymous questions, scheduled announcements, pins, the Events calendar, email/browser-push/digest notifications, SSO/OIDC, email verification, KB connectors/scheduled sync, AI eval/prompt-versioning/provider-failover, accessibility, multi-workspace, and localization are in. Localized copy covers sign-in, shell navigation, channels, composer, message actions, settings navigation, and common modals; some deep administrative copy still falls back to English.
+- Roles/groups/private channels, CSV onboarding, invite restrictions, TOTP 2FA, session management, backups/restore, retention, PII redaction, full workspace deletion, anonymous questions, scheduled announcements, pins, the Events calendar, email/browser-push/digest notifications, SSO/OIDC, email verification, KB connectors/scheduled sync, AI eval/prompt-versioning/provider-failover, accessibility, multi-workspace, and localization are in. Localized copy covers sign-in, shell navigation, channels, composer, message actions, settings navigation, and common modals; some deep administrative copy still falls back to English.
 - Moderators can review drafts, resolve questions, and read the knowledge base, but cannot change providers, workspace settings, members, or KB sources. Private-channel reviewers only receive drafts/questions for channels they can access.
-- Temporary file shares are memory-only and disappear on restart or after 24 hours; the relay does not survive a server restart.
+- Files in a deleted channel become inaccessible but stay on disk and count toward their owners' storage, because deleted channels keep their messages.
 - SQLite migrations are intentionally minimal (`CREATE TABLE IF NOT EXISTS` plus additive `ALTER TABLE`); take a backup before upgrading across schema changes.

@@ -7,6 +7,7 @@ import { asyncHandler, param, parse } from '../http.js';
 import { embedOne, embedTexts, getProviderConfig } from '../ai/providers.js';
 import { audit } from '../audit.js';
 import { fetchPage } from '../kb-web.js';
+import { claimableFile } from '../files.js';
 import { syncUrlDocument } from '../kb-sync.js';
 import { citationLabel, hybridSearch } from '../search.js';
 import { HttpError, normalizeTags, snippet, now } from '../util.js';
@@ -31,11 +32,16 @@ const chunkSchema = z.object({
 
 const documentSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  sourceType: z.enum(['text', 'pdf', 'audio', 'video', 'url']).default('text'),
-  sourceUrl: z.string().max(2000).optional(),
+  sourceType: z.enum(['text', 'pdf', 'transcript', 'audio', 'video', 'url']).default('text'),
+  sourceUrl: z
+    .string()
+    .max(2000)
+    .regex(/^https?:\/\//i, 'The link must start with https:// or http://')
+    .optional(),
   tags: z.array(z.string()).max(12).optional(),
   text: z.string().max(3_000_000).optional(),
   chunks: z.array(chunkSchema).max(600).optional(),
+  fileId: z.string().uuid().optional(),
 });
 
 kbRouter.post(
@@ -70,6 +76,15 @@ kbRouter.post(
           ...(chunk.end !== undefined ? { end: chunk.end } : {}),
         },
       }));
+      if (input.fileId) {
+        if (input.sourceType !== 'pdf') throw new HttpError(400, 'Only PDF sources can keep their original file');
+        claimableFile(input.fileId, {
+          workspaceId: workspace.id,
+          uploaderId: admin.id,
+          purpose: 'kb',
+          channelId: null,
+        });
+      }
       result = await createKbDocument(
         {
           workspaceId: workspace.id,
@@ -79,6 +94,7 @@ kbRouter.post(
           sourceUrl: input.sourceUrl ?? null,
           tags: normalizeTags(input.tags ?? []),
           chunks,
+          fileId: input.fileId,
         },
         embeddingConfig,
       );

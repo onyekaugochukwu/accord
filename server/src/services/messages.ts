@@ -1,4 +1,5 @@
 import { db, getChannel, type UserRow } from '../db.js';
+import { markFileAttached, type StoredFileRow } from '../files.js';
 import { emitToChannel } from '../realtime.js';
 import { newId, now, safeJson } from '../util.js';
 
@@ -19,17 +20,6 @@ export interface MessageRow {
   anonymous: number;
 }
 
-export interface AttachmentInput {
-  name: string;
-  mime?: string;
-  size?: number;
-  sha256?: string;
-  relayId?: string;
-  relayKey?: string;
-  relayIv?: string;
-  relayExpiresAt?: number;
-}
-
 export interface SerializedMessage {
   id: string;
   channelId: string;
@@ -48,11 +38,7 @@ export interface SerializedMessage {
     mime: string;
     size: number;
     sha256: string | null;
-    localOnly: boolean;
-    relayId: string | null;
-    relayKey: string | null;
-    relayIv: string | null;
-    relayExpiresAt: number | null;
+    fileId: string | null;
   }[];
   reactions: { emoji: string; count: number; me: boolean }[];
   replyCount: number;
@@ -107,11 +93,7 @@ export function hydrateMessages(rows: MessageRow[], viewerId: string): Serialize
     mime: string;
     size: number;
     sha256: string | null;
-    local_only: number;
-    relay_id: string | null;
-    relay_key: string | null;
-    relay_iv: string | null;
-    relay_expires_at: number | null;
+    file_id: string | null;
   }[];
   const attachmentsByMessage = new Map<string, SerializedMessage['attachments']>();
   for (const row of attachmentRows) {
@@ -122,11 +104,7 @@ export function hydrateMessages(rows: MessageRow[], viewerId: string): Serialize
       mime: row.mime,
       size: Number(row.size),
       sha256: row.sha256,
-      localOnly: Boolean(row.local_only),
-      relayId: row.relay_id,
-      relayKey: row.relay_key,
-      relayIv: row.relay_iv,
-      relayExpiresAt: row.relay_expires_at,
+      fileId: row.file_id,
     });
     attachmentsByMessage.set(row.message_id, list);
   }
@@ -237,7 +215,7 @@ export function insertMessage(input: {
   threadParentId?: string | null;
   kind?: 'user' | 'ai_answer' | 'system';
   metadata?: Record<string, unknown>;
-  attachments?: AttachmentInput[];
+  files?: StoredFileRow[];
   anonymous?: boolean;
 }): SerializedMessage {
   const id = newId();
@@ -261,27 +239,14 @@ export function insertMessage(input: {
     input.anonymous ? 1 : 0,
   );
 
-  if (input.attachments?.length) {
+  if (input.files?.length) {
     const insertAttachment = db.prepare(
-      `INSERT INTO message_attachments
-        (id,message_id,name,mime,size,sha256,local_only,relay_id,relay_key,relay_iv,relay_expires_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO message_attachments (id,message_id,name,mime,size,sha256,local_only,file_id)
+       VALUES (?,?,?,?,?,?,0,?)`,
     );
-    for (const attachment of input.attachments.slice(0, 5)) {
-      const relayed = Boolean(attachment.relayId);
-      insertAttachment.run(
-        newId(),
-        id,
-        String(attachment.name || 'file').slice(0, 200),
-        String(attachment.mime || '').slice(0, 120),
-        Math.max(0, Number(attachment.size) || 0),
-        attachment.sha256 ? String(attachment.sha256).slice(0, 128) : null,
-        relayed ? 0 : 1,
-        attachment.relayId ?? null,
-        attachment.relayKey ?? null,
-        attachment.relayIv ?? null,
-        attachment.relayExpiresAt ?? null,
-      );
+    for (const file of input.files) {
+      insertAttachment.run(newId(), id, file.name, file.mime, file.size, file.sha256, file.id);
+      markFileAttached(file.id);
     }
   }
 

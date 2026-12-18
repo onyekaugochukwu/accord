@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../lib/api';
 import type { Channel, Draft, EphemeralNotice, Message, User, WorkspaceSettings } from '../types';
-import type { StoredAttachment } from '../lib/opfs';
+import type { UploadedFile } from '../lib/files';
 import { Composer } from './Composer';
 import { DraftCard } from './DraftCard';
 import { Icon } from './Icon';
@@ -22,7 +22,7 @@ interface Props {
   canBroadcast: boolean;
   notices: EphemeralNotice[];
   onClose: () => void;
-  onSendReply: (body: string, attachments: StoredAttachment[]) => Promise<void>;
+  onSendReply: (body: string, attachments: UploadedFile[]) => Promise<void>;
   onReact: (message: Message, emoji: string) => void;
   onEditMessage: (messageId: string, body: string) => Promise<void>;
   onDeleteMessage: (messageId: string) => Promise<void>;

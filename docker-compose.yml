@@ -14,6 +14,9 @@ services:
       # Set this if the public origin differs from the request host (rare).
       APP_ORIGIN: ${APP_ORIGIN:-}
       SESSION_DAYS: ${SESSION_DAYS:-30}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+      USER_STORAGE_MB: ${USER_STORAGE_MB:-1024}
+      MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB:-5120}
     volumes:
       - accord-data:/app/data
 

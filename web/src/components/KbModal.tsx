@@ -3,13 +3,17 @@ import type { KbDocument, KbSearchResult, ProvidersMap } from '../types';
 import { api, errorMessage } from '../lib/api';
 import { extractPdf, transcribeMedia } from '../lib/extract';
 import { chunkText, fmtClock, type TextChunk } from '../lib/text';
+import { fileLimits, tooLargeMessage, uploadFile } from '../lib/files';
+import { parseVtt, transcriptChunks, type Transcript } from '../lib/recording';
 import { fmtRelative, safeUrl } from '../lib/format';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { useI18n } from '../i18n';
 import { TagPicker } from './CreateModals';
 
-type AddMode = 'text' | 'pdf' | 'media' | 'url';
+type AddMode = 'text' | 'pdf' | 'transcript' | 'media' | 'url';
+
+const MAX_TRANSCRIPT_BYTES = 10 * 1024 * 1024;
 
 export function KbModal({
   canManage,
@@ -39,6 +43,10 @@ export function KbModal({
   const [url, setUrl] = useState('');
   const [chunks, setChunks] = useState<TextChunk[]>([]);
   const [fileLabel, setFileLabel] = useState('');
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [keepNames, setKeepNames] = useState(false);
+  const [recordingUrl, setRecordingUrl] = useState('');
   const [mediaType, setMediaType] = useState<'audio' | 'video'>('audio');
   const [extractStatus, setExtractStatus] = useState('');
   const [extractProgress, setExtractProgress] = useState(0);
@@ -79,6 +87,10 @@ export function KbModal({
     setUrl('');
     setChunks([]);
     setFileLabel('');
+    setPdfFile(null);
+    setTranscript(null);
+    setKeepNames(false);
+    setRecordingUrl('');
     setExtractStatus('');
     setExtractProgress(0);
     setError('');
@@ -91,16 +103,36 @@ export function KbModal({
     setExtractProgress(0);
     setFileLabel(file.name);
     setMediaType('audio');
+    setChunks([]);
+    setPdfFile(null);
     if (!title) setTitle(file.name.replace(/\.pdf$/i, ''));
     try {
       const extracted = await extractPdf(file, (percent) => setExtractProgress(percent));
       setChunks(extracted);
+      setPdfFile(file);
       setExtractStatus(`Extracted ${extracted.length} chunks with page numbers.`);
     } catch (err) {
       setError(errorMessage(err));
       setExtractStatus('');
     } finally {
       setExtracting(false);
+    }
+  }
+
+  async function handleTranscript(file: File) {
+    setError('');
+    setChunks([]);
+    setTranscript(null);
+    setKeepNames(false);
+    setFileLabel(file.name);
+    try {
+      if (file.size > MAX_TRANSCRIPT_BYTES) throw new Error('This file is too large to be a transcript.');
+      const parsed = parseVtt(await file.text());
+      setTranscript(parsed);
+      setChunks(transcriptChunks(parsed, false));
+      if (!title) setTitle(file.name.replace(/(\.transcript)?\.vtt$/i, ''));
+    } catch (err) {
+      setError(errorMessage(err));
     }
   }
 
@@ -158,10 +190,21 @@ export function KbModal({
         });
       } else {
         if (!chunks.length) throw new Error('Extract a document first');
+        const recording = mode === 'transcript' || mode === 'media' ? recordingUrl.trim() : '';
+        if (recording && !safeUrl(recording)) throw new Error('The recording link must start with https:// or http://');
+        let fileId: string | undefined;
+        if (mode === 'pdf' && pdfFile) {
+          const tooLarge = tooLargeMessage(pdfFile, await fileLimits());
+          // The text is still worth indexing when the original is too big to keep.
+          if (tooLarge) onNotice(`${tooLarge} Its text was indexed, but citations will not open the PDF.`, 'warn');
+          else fileId = (await uploadFile(pdfFile, { purpose: 'kb' })).fileId;
+        }
         await api('/kb/documents', {
           body: {
             title,
-            sourceType: mode === 'pdf' ? 'pdf' : mediaType,
+            fileId,
+            sourceType: mode === 'media' ? mediaType : mode,
+            sourceUrl: recording || undefined,
             tags: selectedTags,
             chunks,
           },
@@ -295,7 +338,7 @@ export function KbModal({
             <div className="kb-docs">
               {documents.map((document) => (
                 <div className="kb-doc" key={document.id}>
-                  <div className="kb-doc-icon">{document.sourceType.slice(0, 3).toUpperCase()}</div>
+                  <div className="kb-doc-icon">{document.sourceType === 'transcript' ? 'VTT' : document.sourceType.slice(0, 3).toUpperCase()}</div>
                   <div className="kb-doc-main">
                     <div className="kb-doc-title">{document.title}</div>
                     <div className="kb-doc-meta">
@@ -319,6 +362,11 @@ export function KbModal({
                           {tag}
                         </span>
                       ))}
+                      {document.hasFile ? (
+                        <a href={`/api/documents/${document.id}/file`} target="_blank" rel="noreferrer noopener" className="kb-doc-link">
+                          <Icon name="file" size={12} /> PDF
+                        </a>
+                      ) : null}
                       {safeUrl(document.sourceUrl) ? (
                         <a href={safeUrl(document.sourceUrl)!} target="_blank" rel="noreferrer noopener" className="kb-doc-link">
                           <Icon name="link" size={12} /> {t('kb.source')}
@@ -424,6 +472,7 @@ export function KbModal({
               [
                 ['text', t('kb.textMode')],
                 ['pdf', t('kb.pdfMode')],
+                ['transcript', t('kb.transcriptMode')],
                 ['media', t('kb.mediaMode')],
                 ['url', t('kb.urlMode')],
               ] as [AddMode, string][]
@@ -436,6 +485,8 @@ export function KbModal({
                   setError('');
                   setChunks([]);
                   setFileLabel('');
+                  setTranscript(null);
+                  setExtractStatus('');
                 }}
               >
                 {label}
@@ -516,27 +567,30 @@ export function KbModal({
               </label>
             ) : null}
 
-            {mode === 'pdf' || mode === 'media' ? (
+            {mode === 'pdf' || mode === 'transcript' || mode === 'media' ? (
               <div className="kb-file-zone">
                 <label className="file-pick">
                   <input
                     type="file"
-                    accept={mode === 'pdf' ? 'application/pdf' : 'audio/*,video/*'}
+                    accept={mode === 'pdf' ? 'application/pdf' : mode === 'transcript' ? '.vtt,text/vtt' : 'audio/*,video/*'}
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       if (!file) return;
                       if (mode === 'pdf') void handlePdf(file);
+                      else if (mode === 'transcript') void handleTranscript(file);
                       else void handleMedia(file);
                       event.target.value = '';
                     }}
                   />
-                  <Icon name={mode === 'pdf' ? 'file' : 'mic'} size={22} />
-                  <span>{mode === 'pdf' ? 'Choose a PDF' : 'Choose audio or video'}</span>
+                  <Icon name={mode === 'media' ? 'mic' : 'file'} size={22} />
+                  <span>{mode === 'pdf' ? 'Choose a PDF' : mode === 'transcript' ? t('kb.chooseTranscript') : 'Choose audio or video'}</span>
                 </label>
                 <p className="muted small">
                   {mode === 'pdf'
-                    ? 'PDF.js extracts text with page numbers in your browser. The PDF is never uploaded.'
-                    : 'Whisper runs in a Web Worker. The first run downloads about 40 MB of model weights; audio is decoded locally. Timestamps become citations.'}
+                    ? 'Text and page numbers are extracted in your browser. The PDF is stored on the server so citations can open it at the right page.'
+                    : mode === 'transcript'
+                    ? t('kb.transcriptHelp')
+                    : 'Whisper runs in a Web Worker. The first run downloads about 40 MB of model weights; audio is decoded locally and never uploaded. Timestamps become citations.'}
                 </p>
                 {fileLabel ? <div className="kb-file-label">{fileLabel}</div> : null}
                 {extracting || extractStatus ? (
@@ -553,6 +607,35 @@ export function KbModal({
                     <span>{chunks[0]?.text.slice(0, 220)}…</span>
                   </div>
                 ) : null}
+                {transcript?.speakers.length ? (
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={keepNames}
+                      onChange={(event) => {
+                        setKeepNames(event.target.checked);
+                        setChunks(transcriptChunks(transcript, event.target.checked));
+                      }}
+                    />
+                    <span>
+                      <strong>{t('kb.keepNames')}</strong>
+                      <small>{t('kb.keepNamesHelp', { names: transcript.speakers.join(', ') })}</small>
+                    </span>
+                  </label>
+                ) : null}
+                {mode !== 'pdf' ? (
+                  <label className="field">
+                    <span>{t('kb.recordingUrl')}</span>
+                    <input
+                      type="url"
+                      value={recordingUrl}
+                      onChange={(event) => setRecordingUrl(event.target.value)}
+                      placeholder="https://"
+                      maxLength={2000}
+                    />
+                    <small className="muted">{t('kb.recordingHelp')}</small>
+                  </label>
+                ) : null}
               </div>
             ) : null}
 
@@ -566,7 +649,7 @@ export function KbModal({
                   extracting ||
                   (mode === 'url' && !url.trim()) ||
                   (mode === 'text' && !text.trim()) ||
-                  ((mode === 'pdf' || mode === 'media') && !chunks.length)
+                  ((mode === 'pdf' || mode === 'transcript' || mode === 'media') && !chunks.length)
                 }
               >
                 {busy ? 'Indexing…' : 'Add to knowledge base'}

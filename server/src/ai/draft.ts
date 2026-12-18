@@ -47,6 +47,7 @@ export interface Citation {
   end?: number;
   excerpt?: string;
   documentId?: string;
+  hasFile?: boolean;
   messageId?: string;
   channelId?: string;
   approvedBy?: string;
@@ -267,6 +268,7 @@ function sourceList(chunks: ReturnType<typeof hybridSearch>, web: Awaited<Return
       end: chunk.meta.end,
       excerpt: snippet(chunk.text, 280),
       documentId: chunk.documentId,
+      hasFile: chunk.hasFile,
     });
     lines.push(`[${label}] ${citationLabel(chunk)}\n${chunk.text}`);
   });
@@ -327,6 +329,11 @@ export async function generateDraft(draftId: string): Promise<void> {
   const embeddingConfig = getProviderConfig(workspace.id, 'embedding');
   const question = stripMentions(draft.question_text);
   const scopes = safeJson<string[]>(channel.kb_scopes, []);
+  const anonymousQuestion = Boolean(
+    (db.prepare('SELECT anonymous FROM messages WHERE id=?').get(draft.question_message_id) as
+      | { anonymous: number }
+      | undefined)?.anonymous,
+  );
 
   try {
     let questionEmbedding: Float32Array | null = null;
@@ -366,11 +373,6 @@ export async function generateDraft(draftId: string): Promise<void> {
         const updated = getDraft(draftId)!;
         emitDraft(updated);
             const adminIds = reviewersForChannel(workspace.id, channel);
-        const anonymousQuestion = Boolean(
-          (db.prepare('SELECT anonymous FROM messages WHERE id=?').get(draft.question_message_id) as
-            | { anonymous: number }
-            | undefined)?.anonymous,
-        );
         notifyDraftReady({
           workspaceId: workspace.id,
           adminIds,
@@ -411,7 +413,7 @@ export async function generateDraft(draftId: string): Promise<void> {
       {
         role: 'user',
         content: [
-          `Question from ${getUserName(draft.requested_by) ?? 'a member'} in #${channel.name}:`,
+          `Question from ${(anonymousQuestion ? null : getUserName(draft.requested_by)) ?? 'a member'} in #${channel.name}:`,
           promptQuestion,
           '',
           '--- SOURCES ---',
@@ -457,11 +459,6 @@ export async function generateDraft(draftId: string): Promise<void> {
     const updated = getDraft(draftId)!;
     emitDraft(updated);
     const adminIds = reviewersForChannel(workspace.id, channel);
-    const anonymousQuestion = Boolean(
-      (db.prepare('SELECT anonymous FROM messages WHERE id=?').get(draft.question_message_id) as
-        | { anonymous: number }
-        | undefined)?.anonymous,
-    );
     notifyDraftReady({
       workspaceId: workspace.id,
       adminIds,

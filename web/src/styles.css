@@ -280,6 +280,7 @@ a:hover { text-decoration: underline; }
 .file-card {
   display: flex; gap: 10px; align-items: center; margin-top: 6px; padding: 9px 12px;
   border: 1px solid var(--border); border-radius: 8px; max-width: 520px; background: #fff; text-align: left;
+  color: inherit; text-decoration: none;
 }
 .file-card:hover { border-color: #c5c5c5; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06); }
 .file-ico {
@@ -964,9 +965,6 @@ a:hover { text-decoration: underline; }
   border-radius: 8px; padding: 1px 5px; margin-left: 3px;
 }
 
-.composer-share { margin-top: 6px; padding: 0 2px; font-size: 11px; color: var(--muted); }
-.composer-share strong { color: var(--text); font-size: 11.5px; }
-.composer-share small { font-size: 10.5px; line-height: 1.35; }
 
 .profile-security { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
 .security-box { gap: 8px; }

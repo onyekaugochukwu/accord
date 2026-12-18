@@ -39,11 +39,8 @@ export interface Attachment {
   mime: string;
   size: number;
   sha256: string | null;
-  localOnly: boolean;
-  relayId: string | null;
-  relayKey: string | null;
-  relayIv: string | null;
-  relayExpiresAt: number | null;
+  /** Null for files sent before Accord stored them on the server. */
+  fileId: string | null;
 }
 
 export interface Reaction {
@@ -62,6 +59,7 @@ export interface Citation {
   end?: number;
   excerpt?: string;
   documentId?: string;
+  hasFile?: boolean;
   messageId?: string;
   channelId?: string;
   approvedBy?: string;
@@ -226,6 +224,7 @@ export interface KbDocument {
   syncIntervalHours: number;
   lastSyncedAt: number | null;
   chunkCount: number;
+  hasFile: boolean;
   embeddedCount: number;
 }
 

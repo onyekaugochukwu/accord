@@ -15,6 +15,7 @@ export interface RetrievalChunk {
   sourceUrl: string | null;
   sourceType: string;
   tags: string[];
+  hasFile: boolean;
   text: string;
   meta: ChunkMeta;
   score: number;
@@ -112,6 +113,7 @@ interface JoinedChunkRow {
   source_url: string | null;
   source_type: string;
   tags: string;
+  file_id: string | null;
   keyword_rank?: number;
 }
 
@@ -119,6 +121,19 @@ function scopesMatch(docTags: string[], scopes: string[]): boolean {
   if (!scopes.length) return true;
   return docTags.some((tag) => scopes.includes(tag));
 }
+
+// CROSS JOIN pins SQLite's join order so the FTS match runs once and drives the query.
+// With a plain JOIN the planner walks every chunk in the workspace and probes FTS for each.
+export const KEYWORD_SEARCH_SQL = `
+  SELECT c.id, c.document_id, c.text, c.meta, c.embedding, c.dim,
+  d.title, d.source_url, d.source_type, d.tags, d.file_id,
+  bm25(kb_chunks_fts) AS keyword_rank
+  FROM kb_chunks_fts
+  CROSS JOIN kb_chunks c ON c.id = kb_chunks_fts.rowid
+  CROSS JOIN kb_documents d ON d.id = c.document_id
+  WHERE kb_chunks_fts MATCH ? AND c.workspace_id = ?
+  ORDER BY keyword_rank
+  LIMIT 100`;
 
 export function hybridSearch(options: {
   workspaceId: string;
@@ -135,17 +150,7 @@ export function hybridSearch(options: {
   if (fts) {
     try {
       const rows = db
-        .prepare(
-          `SELECT c.id, c.document_id, c.text, c.meta, c.embedding, c.dim,
-                  d.title, d.source_url, d.source_type, d.tags,
-                  bm25(kb_chunks_fts) AS keyword_rank
-           FROM kb_chunks_fts
-           JOIN kb_chunks c ON c.id = kb_chunks_fts.rowid
-           JOIN kb_documents d ON d.id = c.document_id
-           WHERE kb_chunks_fts MATCH ? AND c.workspace_id = ?
-           ORDER BY keyword_rank
-           LIMIT 100`,
-        )
+        .prepare(KEYWORD_SEARCH_SQL)
         .all(fts, workspaceId) as unknown as JoinedChunkRow[];
       let rank = 0;
       for (const row of rows) {
@@ -162,7 +167,7 @@ export function hybridSearch(options: {
     const rows = db
       .prepare(
         `SELECT c.id, c.document_id, c.text, c.meta, c.embedding, c.dim,
-                d.title, d.source_url, d.source_type, d.tags
+                d.title, d.source_url, d.source_type, d.tags, d.file_id
          FROM kb_chunks c
          JOIN kb_documents d ON d.id = c.document_id
          WHERE c.workspace_id = ? AND c.embedding IS NOT NULL AND c.dim = ?`,
@@ -207,6 +212,7 @@ export function hybridSearch(options: {
       sourceUrl: entry.row.source_url,
       sourceType: entry.row.source_type,
       tags: safeJson<string[]>(entry.row.tags, []),
+      hasFile: Boolean(entry.row.file_id),
       text: entry.row.text,
       meta: safeJson<ChunkMeta>(entry.row.meta, {}),
       score: entry.score,
@@ -230,6 +236,7 @@ export function citationLabel(chunk: RetrievalChunk): string {
   const where: string[] = [chunk.title];
   if (chunk.meta.page) where.push(`page ${chunk.meta.page}`);
   if (chunk.meta.start !== undefined) where.push(`@ ${formatTimestamp(chunk.meta.start)}`);
-  if (chunk.sourceUrl) where.push(chunk.sourceUrl);
+  // Recording links can carry a passcode, and this label goes into AI prompts, so only web pages show theirs.
+  if (chunk.sourceUrl && chunk.sourceType === 'url') where.push(chunk.sourceUrl);
   return where.join(' · ');
 }

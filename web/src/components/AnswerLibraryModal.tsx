@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { LibraryAnswer } from '../types';
 import { api, errorMessage } from '../lib/api';
+import { citationHref } from '../lib/files';
+import { fmtClock } from '../lib/text';
 import { fmtRelative, renderBody } from '../lib/format';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -126,8 +128,11 @@ export function AnswerLibraryModal({
                       <li key={citation.label}>
                         <span className="cite-chip">[{citation.label}]</span> {citation.title}
                         {citation.page ? <span className="cite-meta"> · page {citation.page}</span> : null}
-                        {citation.url ? (
-                          <a href={citation.url} target="_blank" rel="noreferrer noopener"> {t('answers.open')}</a>
+                        {citation.start !== undefined && citation.start !== null ? (
+                          <span className="cite-meta"> · @ {fmtClock(citation.start)}</span>
+                        ) : null}
+                        {citationHref(citation) ? (
+                          <a href={citationHref(citation)!} target="_blank" rel="noreferrer noopener"> {t('answers.open')}</a>
                         ) : null}
                       </li>
                     ))}
