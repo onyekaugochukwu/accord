@@ -53,13 +53,13 @@ export function Composer({
   const broadcastToken = value.match(/(^|[^\w@])@(channel|here|all|everyone)\b/i)?.[2]?.toLowerCase();
 
   const mentionCandidates = users
-    .filter((user) => user.role !== 'bot')
+    .filter((user) => user.role !== 'bot' && !user.disabled)
     .filter((user) => {
       if (!mentionQuery) return true;
       const term = mentionQuery.toLowerCase();
       return (
         user.name.toLowerCase().includes(term) ||
-        user.name.split(/\s+/)[0]?.toLowerCase().startsWith(term)
+        user.username?.startsWith(term)
       );
     })
     .slice(0, 7);
@@ -117,8 +117,7 @@ export function Composer({
   }
 
   function chooseMention(user: User) {
-    // The full name, because first names are often shared.
-    insertAtCaret(`@${user.name} `, true);
+    insertAtCaret(`@${user.username ?? user.name} `, true);
     setMentionOpen(false);
   }
 
@@ -244,7 +243,9 @@ export function Composer({
                   chooseMention(user);
                 }}
               >
-                <span className="mention-option-name">@{user.name}</span>
+                <span className="mention-option-name">
+                  {user.name} <span className="handle">@{user.username}</span>
+                </span>
                 <span className="mention-option-role">{user.role === 'admin' ? 'admin' : 'member'}</span>
               </button>
             ))}

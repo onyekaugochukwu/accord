@@ -235,19 +235,47 @@ test('many wrong passwords sent at once are still limited', async () => {
   assert.equal(results.filter((result) => result.status === 429).length, 18);
 });
 
-test('everyone who shares a first name is notified, and a full name reaches one person', async () => {
-  const [one, two, asker] = [
-    await signUp('Sam One', 'sam1@example.test'),
-    await signUp('Sam Two', 'sam2@example.test'),
-    await signUp('Hal Eight', 'hal@example.test'),
-  ];
+test('usernames are unique, and a mention reaches exactly one person', async () => {
+  const people = [await signUp('Sam One', 'sam1@example.test'), await signUp('Sam Two', 'sam2@example.test'), await signUp('Sam Two', 'sam3@example.test')];
+  const asker = await signUp('Hal Eight', 'hal@example.test');
+  const username = async (cookie: string) => (await ok(cookie, 'GET', '/bootstrap')).user.username;
+  assert.deepEqual(await Promise.all(people.map((person) => username(person.cookie))), ['sam', 'sam.two', 'sam.two2']);
+
   const general = (await ok(admin, 'GET', '/channels')).channels.find((c: { name: string }) => c.name === 'general').id;
-  const mentions = async (cookie: string) =>
-    (await ok(cookie, 'GET', '/notifications')).notifications.filter((n: { kind: string }) => n.kind === 'mention').length;
-  await ok(asker.cookie, 'POST', `/channels/${general}/messages`, { body: '@Sam can you help?' });
-  assert.deepEqual([await mentions(one.cookie), await mentions(two.cookie)], [1, 1]);
-  await ok(asker.cookie, 'POST', `/channels/${general}/messages`, { body: 'Thanks @Sam Two!' });
-  assert.deepEqual([await mentions(one.cookie), await mentions(two.cookie)], [1, 2]);
+  const mentions = () =>
+    Promise.all(
+      people.map(async ({ cookie }) =>
+        (await ok(cookie, 'GET', '/notifications')).notifications.filter((n: { kind: string }) => n.kind === 'mention').length),
+    );
+  const say = (body: string) => ok(asker.cookie, 'POST', `/channels/${general}/messages`, { body });
+  await say('@Sam can you help?');
+  assert.deepEqual(await mentions(), [1, 0, 0]);
+  await say('Thanks @sam.two.');
+  assert.deepEqual(await mentions(), [1, 1, 0]);
+  await say('Hello @Sam One!');
+  assert.deepEqual(await mentions(), [2, 1, 0]);
+
+  const join = (name: string) =>
+    call('', 'POST', '/register', { inviteCode: invite, name: 'Sam Four', username: name, email: 'sam4@example.test', password });
+  const taken = await join('@SAM');
+  assert.equal(taken.status, 409);
+  assert.match(taken.json.error, /@sam is already taken. @sam\.four is free/);
+  for (const bad of ['everyone', 'sam okafor', '.sam', 'a'.repeat(31)]) assert.equal((await join(bad)).status, 400, bad);
+  assert.equal((await join('Sammy')).json.user.username, 'sammy');
+
+  const before = (await ok(asker.cookie, 'GET', '/bootstrap')).user;
+  assert.equal((await call(asker.cookie, 'PATCH', '/me', { name: 'Changed', username: 'sam' })).status, 409);
+  assert.equal((await ok(asker.cookie, 'GET', '/bootstrap')).user.name, before.name, 'nothing is half saved');
+  assert.equal((await call(admin, 'PATCH', `/admin/users/${asker.id}`, { username: 'sammy' })).status, 409);
+  await ok(admin, 'PATCH', `/admin/users/${asker.id}`, { username: 'Hally' });
+  assert.equal(await username(asker.cookie), 'hally');
+  assert.equal((await ok(asker.cookie, 'PATCH', '/me', { username: 'hally' })).user.username, 'hally', 'keeping your own is fine');
+
+  // At once, with the same name: each still gets a different username.
+  const burst = await Promise.all([1, 2, 3, 4].map((i) => signUp('Zoë Ng', `zoe${i}@example.test`)));
+  const names = await Promise.all(burst.map((person) => username(person.cookie)));
+  assert.deepEqual(names.sort(), ['zoë', 'zoë.ng', 'zoë.ng2', 'zoë.ng3']);
+  assert.equal((await signUp('محمد علي', 'm@example.test').then((person) => username(person.cookie))), 'محمد');
 });
 
 test('questions need no tag to get a draft, and failures are shown to staff', async () => {

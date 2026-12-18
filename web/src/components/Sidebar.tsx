@@ -295,7 +295,7 @@ export function Sidebar({
               .filter(
                 (user) =>
                   user.role !== 'bot' &&
-                  (!filter || user.name.toLowerCase().includes(filter.toLowerCase())),
+                  (!filter || `${user.name} @${user.username}`.toLowerCase().includes(filter.toLowerCase())),
               )
               .slice(0, filter ? 20 : 8)
               .map((user) => (
@@ -307,7 +307,9 @@ export function Sidebar({
                     className="dm-avatar"
                     presence={online.has(user.id) ? 'online' : 'offline'}
                   />
-                  <span className="label">{user.name}</span>
+                  <span className="label">
+                    {user.name} <span className="handle">@{user.username}</span>
+                  </span>
                   {user.role === 'admin' ? <span className="side-role">{t('create.admin')}</span> : null}
                 </div>
               ))}

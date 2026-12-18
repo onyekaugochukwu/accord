@@ -1,6 +1,8 @@
 export interface User {
   id: string;
   name: string;
+  /** Unique in the workspace. The AI account has none. */
+  username?: string;
   email?: string;
   avatar: string;
   role: 'admin' | 'member' | 'bot' | string;

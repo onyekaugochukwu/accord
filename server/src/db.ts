@@ -1,3 +1,4 @@
+import { suggestUsername } from './usernames.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { env } from './env.js';
@@ -473,6 +474,23 @@ addColumn('users', 'totp_secret_enc', 'TEXT');
 addColumn('users', 'totp_enabled', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'deleted_at', 'INTEGER');
+addColumn('users', 'username', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(workspace_id, username)');
+{
+  // Accounts from before usernames existed. Admins choose first, so "@sam" keeps reaching the teacher.
+  const unnamed = db
+    .prepare(
+      `SELECT id, workspace_id, name FROM users
+       WHERE username IS NULL AND role != 'bot' AND deleted_at IS NULL
+       ORDER BY role='admin' DESC, created_at, id`,
+    )
+    .all() as { id: string; workspace_id: string; name: string }[];
+  const taken = db.prepare('SELECT 1 FROM users WHERE workspace_id=? AND username=?');
+  const save = db.prepare('UPDATE users SET username=? WHERE id=?');
+  for (const user of unnamed) {
+    save.run(suggestUsername(user.name, (username) => Boolean(taken.get(user.workspace_id, username))), user.id);
+  }
+}
 addColumn('sessions', 'id', 'TEXT');
 addColumn('sessions', 'user_agent', 'TEXT');
 addColumn('sessions', 'ip', 'TEXT');
@@ -576,6 +594,7 @@ export interface UserRow {
   can_review: number;
   totp_enabled: number;
   must_change_password: number;
+  username: string | null;
   deleted_at: number | null;
   totp_secret_enc: string | null;
   email_verified: number;

@@ -26,7 +26,7 @@ import {
   type UserRow,
 } from '../db.js';
 import { hashPassword, hashToken, verifyPassword } from '../crypto.js';
-import { addAccount, emailTaken } from '../services/accounts.js';
+import { addAccount, assignUsername, claimableUsername, emailTaken } from '../services/accounts.js';
 import { asyncHandler, parse } from '../http.js';
 import { HttpError, newId, now, safeJson } from '../util.js';
 import { canUseBroadcastMentions } from '../access.js';
@@ -43,6 +43,7 @@ function publicUser(user: UserRow) {
   return {
     id: user.id,
     name: user.name,
+    username: user.username,
     email: user.email,
     role: user.role,
     avatar: user.avatar,
@@ -200,6 +201,7 @@ metaRouter.post(
         input.locale || 'en',
         createdAt,
       );
+      assignUsername(workspaceId, userId, input.name);
       db.prepare(
         `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
          VALUES (?,?,?,?,?,'bot',?,?)`,
@@ -301,6 +303,7 @@ metaRouter.post(
 const registerSchema = z.object({
   inviteCode: z.string().trim().min(1, 'Invite code is required').max(40),
   name: z.string().trim().min(1, 'Your name is required').max(80),
+  username: z.string().max(60).optional(),
   email: z.string().trim().email('Enter a valid email').max(160),
   password: z.string().min(8, 'Password must be at least 8 characters').max(200),
   locale: z.enum(['en', 'es', 'fr', 'ar']).optional(),
@@ -328,7 +331,12 @@ metaRouter.post(
     }
     const passwordHash = await hashPassword(input.password);
     if (emailTaken(workspace.id, input.email)) throw new HttpError(409, 'An account with that email already exists');
+    // Left empty, one is made from the name.
+    const username = input.username?.trim()
+      ? claimableUsername(workspace.id, input.username, input.name)
+      : undefined;
     const userId = addAccount({
+      username,
       workspaceId: workspace.id,
       email: input.email,
       name: input.name,
@@ -507,6 +515,7 @@ metaRouter.post(
         currentRow.locale || 'en',
         createdAt,
       );
+      assignUsername(workspaceId, userId, currentRow.name);
       db.prepare(
         `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,email_verified,created_at)
          VALUES (?,?,?,?,?,'bot',?,1,?)`,
@@ -556,6 +565,7 @@ metaRouter.post('/logout', (req, res) => {
 
 const profileSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
+  username: z.string().max(60).optional(),
   avatar: z
     .string()
     .max(900_000)
@@ -652,6 +662,11 @@ metaRouter.patch(
       }
     }
 
+    // Checked before anything is saved, so a taken username does not leave half the changes applied.
+    if (input.username !== undefined) {
+      const username = claimableUsername(row.workspace_id, input.username, input.name ?? row.name, user.id);
+      db.prepare('UPDATE users SET username=? WHERE id=?').run(username, user.id);
+    }
     if (input.name) db.prepare('UPDATE users SET name=? WHERE id=?').run(input.name, user.id);
     if (input.avatar) db.prepare('UPDATE users SET avatar=? WHERE id=?').run(input.avatar, user.id);
     if (input.locale) db.prepare('UPDATE users SET locale=? WHERE id=?').run(input.locale, user.id);

@@ -218,7 +218,7 @@ export function ChannelOptionsModal({
                 return (
                   <div className="access-row" key={entry.id}>
                     <Avatar name={user.name} avatar={user.avatar} size={24} />
-                    <span>{user.name}</span>
+                    <span>{user.name} <span className="handle">@{user.username}</span></span>
                     <span className="muted small">{t(`channel.access.${entry.access}`)}</span>
                     {entry.access === 'invited' ? (
                       <button className="btn btn-ghost btn-small" onClick={() => void removeAccess(user)} disabled={Boolean(busy)}>
@@ -254,7 +254,7 @@ export function ChannelOptionsModal({
                       }
                     />
                     <Avatar name={user.name} avatar={user.avatar} size={28} />
-                    <span className="member-pick-name">{user.name}</span>
+                    <span className="member-pick-name">{user.name} <span className="handle">@{user.username}</span></span>
                   </label>
                 ))}
               </div>

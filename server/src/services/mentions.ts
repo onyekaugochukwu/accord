@@ -21,37 +21,34 @@ export function extractMentionTokens(body: string): string[] {
   return [...ids];
 }
 
-const WORD = /^[\p{L}\p{N}_.-]+/u;
+const WORD = /^[\p{L}\p{M}\p{N}_.-]+/u;
 
 /**
- * People named after an @. A full name ("@Sam Okafor") wins. A first name on its own reaches
- * everyone who has it, so nobody is silently missed when two people share one.
+ * People named after an @. A username reaches exactly one person. A full name ("@Sam Okafor") also
+ * works while only one person has it; otherwise "@Sam Okafor" is read as the username "sam".
  */
 export function resolveMentionedUsers(body: string, workspaceId: string): string[] {
-  const users = db
-    .prepare("SELECT id, name FROM users WHERE workspace_id=? AND role != 'bot' AND disabled=0")
-    .all(workspaceId) as unknown as { id: string; name: string }[];
-  const people = users.map((user) => ({
-    id: user.id,
-    full: user.name.toLowerCase(),
-    first: user.name.split(/\s+/)[0]!.toLowerCase(),
-  }));
+  const people = (
+    db
+      .prepare("SELECT id, name, username FROM users WHERE workspace_id=? AND role != 'bot' AND disabled=0")
+      .all(workspaceId) as { id: string; name: string; username: string | null }[]
+  ).map((user) => ({ id: user.id, username: user.username, full: user.name.trim().toLowerCase() }));
   const ids = new Set(people.map((person) => person.id));
   const matched = new Set(extractMentionTokens(body).filter((id) => ids.has(id)));
 
   for (const match of body.matchAll(/(^|[^\w@])@/g)) {
-    const rest = body.slice(match.index + match[0].length).toLowerCase();
+    const rest = body.slice(match.index + match[0].length).normalize('NFC').toLowerCase();
     const named = people.filter(
-      (person) => rest.startsWith(person.full) && !/^[\p{L}\p{N}_]/u.test(rest.slice(person.full.length)),
+      (person) =>
+        /\s/.test(person.full) &&
+        rest.startsWith(person.full) &&
+        !/^[\p{L}\p{M}\p{N}_]/u.test(rest.slice(person.full.length)),
     );
     const longest = Math.max(0, ...named.map((person) => person.full.length));
-    let found = named.filter((person) => person.full.length === longest);
-    if (!found.length) {
-      const word = WORD.exec(rest)?.[0].replace(/[.-]+$/, '');
-      if (!word || BROADCAST_MENTIONS.has(word)) continue;
-      found = people.filter((person) => person.first === word);
-    }
-    for (const person of found) matched.add(person.id);
+    const byName = named.filter((person) => person.full.length === longest);
+    const word = WORD.exec(rest)?.[0].replace(/[._-]+$/, '');
+    const found = byName.length === 1 ? byName[0] : people.find((person) => word && person.username === word);
+    if (found) matched.add(found.id);
   }
   return [...matched];
 }

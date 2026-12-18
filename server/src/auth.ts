@@ -11,6 +11,7 @@ export interface AuthUser {
   id: string;
   workspaceId: string;
   name: string;
+  username: string | null;
   email: string;
   role: 'admin' | 'member' | 'bot';
   canReview: boolean;
@@ -31,6 +32,7 @@ export function toAuthUser(user: UserRow): AuthUser {
     id: user.id,
     workspaceId: user.workspace_id,
     name: user.name,
+    username: user.username,
     email: user.email,
     role: user.role,
     canReview: user.role === 'admin' || Boolean(user.can_review),

@@ -304,7 +304,7 @@ export function NewDmModal({
                   onChange={() => toggle(user.id)}
                 />
                 <Avatar name={user.name} avatar={user.avatar} size={30} />
-                <span className="member-pick-name">{user.name}</span>
+                <span className="member-pick-name">{user.name} <span className="handle">@{user.username}</span></span>
                 {user.role === 'admin' ? <span className="side-role">{t('create.admin')}</span> : null}
               </label>
             ))}

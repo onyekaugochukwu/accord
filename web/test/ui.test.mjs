@@ -182,22 +182,31 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await see(page, 'Welcome to Test School');
   });
 
-  test('mentions use full names and grouped messages line up', async () => {
+  test('mentions use unique usernames and grouped messages line up', async () => {
     const { cookie } = await api('', 'POST', '/register', { inviteCode: invite, name: 'Sam Two', email: 'sam2@example.test', password });
     const page = await open(laptop, '/', cookie);
     await press(page, 'Look around first');
     await page.locator('.composer-input').click();
     await page.keyboard.type('Hello @Sam');
     await press(page, 'Sam One', '.mention-option');
-    assert.equal(await page.$eval('.composer-input', (node) => node.value), 'Hello @Sam One ');
+    assert.equal(await page.$eval('.composer-input', (node) => node.value), 'Hello @sam ');
     await page.locator('.send-btn').click();
-    await page.locator('.msg .mention ::-p-text(@Sam One)').wait();
+    await page.locator('.msg .mention ::-p-text(@sam)').wait();
     await send(page, 'A second message');
     await page.locator('.msg.cont').wait();
     const lefts = await page.$$eval('.msg .msg-text', (nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().left)));
     assert.equal(new Set(lefts).size, 1, `messages start at ${lefts}`);
     assert.ok(await page.$eval('.rail-notif svg', (node) => node.childElementCount > 0), 'the bell is drawn');
     await look(page, 'laptop-mention');
+
+    const join = await open(phone, `/join#code=${invite}`);
+    await type(join, 'input[autocomplete=name]', 'Sam Three');
+    await type(join, 'input[autocapitalize=none]', 'sam');
+    await type(join, 'input[type=email]', 'sam3@example.test');
+    await type(join, 'input[type=password]', password);
+    await join.locator('form .btn-primary').click();
+    await see(join, '@sam.three is free');
+    await look(join, 'phone-username-taken');
   });
 
   test('an admin sees and removes access to a private channel', async () => {

@@ -547,6 +547,7 @@ a:hover { text-decoration: underline; }
 }
 .auth-card h2 { font-size: 22px; letter-spacing: -0.3px; }
 .auth-card .muted { font-size: 12px; margin-top: -8px; }
+.auth-card .field .muted { margin-top: 0; }
 .auth-note { text-align: center; color: var(--muted); font-size: 11px; }
 .auth-tabs { display: flex; background: #f0f0f1; border-radius: 7px; padding: 3px; gap: 3px; }
 .auth-tabs button { flex: 1; padding: 6px; border-radius: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -1257,3 +1258,5 @@ html[data-theme="dark"] .composer-broadcast-warning.denied { background: #3a1d1d
 .access-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; margin-top: 8px; }
 .access-row { display: flex; align-items: center; gap: 9px; font-size: 14px; }
 .access-row .muted { margin-inline-start: auto; }
+.handle { color: var(--muted); font-size: 12px; font-weight: 400; }
+.sidebar .handle { color: inherit; opacity: 0.7; }

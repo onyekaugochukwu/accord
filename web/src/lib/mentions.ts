@@ -1,24 +1,23 @@
 interface Person {
   id: string;
   name: string;
+  username?: string;
 }
 
 /**
- * Who the text right after an @ refers to, by the same rules as the server: a full name wins, and a
- * first name alone means everyone who has it.
+ * Who the text right after an @ refers to, by the same rules as the server: a username, or a full
+ * name that only one person has.
  */
-export function mentionAfterAt<T extends Person>(rest: string, people: T[]): { length: number; people: T[] } | null {
+export function mentionAfterAt<T extends Person>(rest: string, people: T[]): { length: number; person: T } | null {
   const text = rest.toLowerCase();
   const named = people.filter((person) => {
-    const name = person.name.toLowerCase();
-    return text.startsWith(name) && !/^[\p{L}\p{N}_]/u.test(text.slice(name.length));
+    const name = person.name.trim().toLowerCase();
+    return /\s/.test(name) && text.startsWith(name) && !/^[\p{L}\p{M}\p{N}_]/u.test(text.slice(name.length));
   });
-  if (named.length) {
-    const length = Math.max(...named.map((person) => person.name.length));
-    return { length, people: named.filter((person) => person.name.length === length) };
-  }
-  const word = /^[\p{L}\p{N}_.-]+/u.exec(text)?.[0].replace(/[.-]+$/, '');
-  if (!word) return null;
-  const first = people.filter((person) => person.name.split(/\s+/)[0]!.toLowerCase() === word);
-  return first.length ? { length: word.length, people: first } : null;
+  const longest = Math.max(0, ...named.map((person) => person.name.trim().length));
+  const byName = named.filter((person) => person.name.trim().length === longest);
+  if (byName.length === 1) return { length: longest, person: byName[0]! };
+  const word = /^[\p{L}\p{M}\p{N}_.-]+/u.exec(text)?.[0].replace(/[._-]+$/, '');
+  const person = word ? people.find((candidate) => candidate.username === word.normalize('NFC')) : undefined;
+  return word && person ? { length: word.length, person } : null;
 }

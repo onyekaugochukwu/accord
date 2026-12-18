@@ -299,7 +299,7 @@ Keys are encrypted with AES-256-GCM using `ACCORD_SECRET` (or a generated `data/
 
 If drafting fails, reviewers are notified (at most once an hour) and the question waits under **AI triage → Failed** until it is answered or resolved.
 
-Mentioning a full name (`@Sam Okafor`) notifies that person. A first name alone notifies everyone who has it.
+Everyone has a username that nobody else in the workspace can have, so `@sam` always reaches exactly one person. It is made from the name (`sam`, then `sam.okafor`) unless the person picks one when joining, and can be changed in **Profile**, or by an admin in **Members**. Two people may share a full name; their usernames tell them apart. `@Sam Okafor` also works while only one person has that name. On upgrade, existing accounts get usernames automatically, admins first.
 
 Drafts, claims, and provider details are limited to reviewers on the server. The thread's draft card and the triage queue are never shown to members.
 

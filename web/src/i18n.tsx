@@ -913,6 +913,10 @@ Object.assign(fr, { 'settings.saveBroadcast': 'Enregistrer les permissions de me
 Object.assign(ar, { 'settings.saveBroadcast': 'حفظ أذونات الإشارات', 'settings.broadcastSaved': 'تم حفظ أذونات الإشارات.' });
 
 Object.assign(en, {
+  'auth.username': 'Username',
+  'auth.usernameOptional': 'Username (optional)',
+  'auth.usernameHelp': 'Others mention you with it, like @sam. Leave it empty to get one from your name.',
+  'settings.usernameHelp': 'Unique in this workspace. Others use it to mention you.',
   'channel.introQuestions': 'Ask a question here. Accord AI can draft an answer from class materials, and staff check every answer before it is posted.',
   'composer.mentionHint': 'The people you mention get a notification.',
   'create.aiQuestionHelp': 'Accord AI drafts answers to questions here for staff to approve.',
@@ -939,6 +943,10 @@ Object.assign(en, {
   'channel.stillInGroup': '{name} still has access through a group. Remove them from the group as well.',
 });
 Object.assign(es, {
+  'auth.username': 'Nombre de usuario',
+  'auth.usernameOptional': 'Nombre de usuario (opcional)',
+  'auth.usernameHelp': 'Otros te mencionan con él, como @sam. Déjalo vacío para crear uno a partir de tu nombre.',
+  'settings.usernameHelp': 'Único en este espacio de trabajo. Otros lo usan para mencionarte.',
   'channel.introQuestions': 'Haz aquí tu pregunta. Accord IA puede redactar una respuesta con los materiales de clase, y el personal revisa cada respuesta antes de publicarla.',
   'composer.mentionHint': 'Las personas que menciones recibirán una notificación.',
   'create.aiQuestionHelp': 'Accord IA redacta aquí respuestas a las preguntas para que el personal las apruebe.',
@@ -965,6 +973,10 @@ Object.assign(es, {
   'channel.stillInGroup': '{name} sigue teniendo acceso mediante un grupo. Quítalo también del grupo.',
 });
 Object.assign(fr, {
+  'auth.username': 'Nom d’utilisateur',
+  'auth.usernameOptional': 'Nom d’utilisateur (facultatif)',
+  'auth.usernameHelp': 'Les autres vous mentionnent ainsi, par exemple @sam. Laissez vide pour en créer un à partir de votre nom.',
+  'settings.usernameHelp': 'Unique dans cet espace de travail. Les autres l’utilisent pour vous mentionner.',
   'channel.introQuestions': 'Posez votre question ici. Accord IA peut rédiger une réponse à partir des supports de cours, et l’équipe vérifie chaque réponse avant sa publication.',
   'composer.mentionHint': 'Les personnes mentionnées reçoivent une notification.',
   'create.aiQuestionHelp': 'Accord IA rédige ici des réponses aux questions, que l’équipe approuve.',
@@ -991,6 +1003,10 @@ Object.assign(fr, {
   'channel.stillInGroup': '{name} a toujours accès par un groupe. Retirez aussi cette personne du groupe.',
 });
 Object.assign(ar, {
+  'auth.username': 'اسم المستخدم',
+  'auth.usernameOptional': 'اسم المستخدم (اختياري)',
+  'auth.usernameHelp': 'يشير إليك الآخرون به، مثل ‎@sam. اتركه فارغًا لإنشاء اسم من اسمك.',
+  'settings.usernameHelp': 'فريد في مساحة العمل هذه. يستخدمه الآخرون للإشارة إليك.',
   'channel.introQuestions': 'اطرح سؤالك هنا. يمكن لـ Accord AI صياغة إجابة من مواد الصف، ويراجع الطاقم كل إجابة قبل نشرها.',
   'composer.mentionHint': 'يتلقى من تشير إليهم إشعارًا.',
   'create.aiQuestionHelp': 'يصوغ Accord AI هنا إجابات عن الأسئلة ليعتمدها الطاقم.',

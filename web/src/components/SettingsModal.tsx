@@ -776,6 +776,11 @@ function MembersTab({
     <p className="muted small">Set up email under Settings → Email to send people their sign-in link automatically.</p>
   );
 
+  async function changeUsername(user: User) {
+    const next = window.prompt(`Username for ${user.name}:`, user.username);
+    if (next?.trim() && next.trim() !== user.username) await updateUser(user, { username: next });
+  }
+
   async function resetPassword(user: User) {
     const next = window.prompt(`New password for ${user.name} (min 8 characters):`);
     if (!next) return;
@@ -794,7 +799,7 @@ function MembersTab({
             <Avatar name={user.name} avatar={user.avatar} size={32} />
             <div className="member-admin-meta">
               <div>
-                {user.name}{user.id === me.id ? ' (you)' : ''}
+                {user.name} <span className="handle">@{user.username}</span>{user.id === me.id ? ' (you)' : ''}
                 {user.emailVerified === false ? <span className="email-unverified">unverified</span> : null}
               </div>
               <div className="muted small">{user.email}</div>
@@ -808,6 +813,9 @@ function MembersTab({
               <option value="moderator">Moderator</option>
               <option value="member">Member</option>
             </select>
+            <button className="btn btn-ghost btn-small" onClick={() => void changeUsername(user)}>
+              Username
+            </button>
             <button className="btn btn-ghost btn-small" onClick={() => void resetPassword(user)}>
               Reset password
             </button>
@@ -1981,6 +1989,7 @@ function ProfileTab({
 }) {
   const { locale, setLocale, t } = useI18n();
   const [name, setName] = useState(me.name);
+  const [username, setUsername] = useState(me.username ?? '');
   const [avatar, setAvatar] = useState(me.avatar);
   const [preferredLocale, setPreferredLocale] = useState<Locale>((me.locale as Locale) || locale);
   const [theme, setThemeState] = useState<Theme>(getTheme());
@@ -2041,12 +2050,14 @@ function ProfileTab({
         method: 'PATCH',
         body: {
           name,
+          username,
           avatar,
           locale: preferredLocale,
           ...(newPassword ? { currentPassword, newPassword } : {}),
         },
       });
       onMeUpdated({ ...me, ...result.user });
+      setUsername(result.user.username ?? '');
       setLocale(preferredLocale);
       setCurrentPassword('');
       setNewPassword('');
@@ -2065,12 +2076,17 @@ function ProfileTab({
         <Avatar name={name || me.name} avatar={avatar} size={64} />
         <div>
           <strong>{name || me.name}</strong>
-          <div className="muted small">{me.email} · {me.role}</div>
+          <div className="muted small">@{me.username} · {me.email} · {me.role}</div>
         </div>
       </div>
       <label className="field">
         <span>{t('settings.displayName')}</span>
         <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required />
+      </label>
+      <label className="field">
+        <span>{t('auth.username')}</span>
+        <input value={username} onChange={(event) => setUsername(event.target.value)} maxLength={31} autoCapitalize="none" spellCheck={false} required />
+        <small className="muted">{t('settings.usernameHelp')}</small>
       </label>
       <div className="field">
         <span>{t('settings.avatar')}</span>
@@ -2541,7 +2557,7 @@ function GroupsTab({
                   }
                 />
                 <Avatar name={user.name} avatar={user.avatar} size={26} />
-                <span className="member-pick-name">{user.name}</span>
+                <span className="member-pick-name">{user.name} <span className="handle">@{user.username}</span></span>
               </label>
             ))}
           </div>

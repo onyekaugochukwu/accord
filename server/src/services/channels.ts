@@ -103,12 +103,13 @@ export function listChannelsForUser(workspaceId: string, userId: string): Channe
 export function workspaceMembers(workspaceId: string, forAdmin: boolean) {
   const rows = db
     .prepare(
-      `SELECT id, name, email, avatar, role, can_review, totp_enabled, email_verified, disabled, created_at FROM users
+      `SELECT id, name, username, email, avatar, role, can_review, totp_enabled, email_verified, disabled, created_at FROM users
        WHERE workspace_id=? AND role != 'bot' AND deleted_at IS NULL ORDER BY role='admin' DESC, can_review DESC, name`,
     )
     .all(workspaceId) as unknown as {
     id: string;
     name: string;
+    username: string;
     email: string;
     avatar: string;
     role: string;
@@ -122,6 +123,7 @@ export function workspaceMembers(workspaceId: string, forAdmin: boolean) {
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
+      username: row.username,
       avatar: row.avatar,
       role: row.role,
       canReview: row.role === 'admin' || Boolean(row.can_review),

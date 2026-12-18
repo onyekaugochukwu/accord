@@ -110,7 +110,7 @@ export function renderInline(text: string, users: User[], keyPrefix = 'i'): Reac
       if (at - 1 > last) nodes.push(value.slice(last, at - 1));
       const end = at + mention.length;
       nodes.push(
-        <span className="mention" key={`${keyPrefix}-m-${index++}`} title={mention.people.map((person) => person.name).join(', ')}>
+        <span className="mention" key={`${keyPrefix}-m-${index++}`} title={mention.person.name}>
           @{value.slice(at, end)}
         </span>,
       );

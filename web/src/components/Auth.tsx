@@ -107,6 +107,7 @@ export function LoginScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [inviteCode, setInviteCode] = useState(() => linkParam('code').toUpperCase());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -176,7 +177,7 @@ export function LoginScreen({
         onDone(response);
       } else {
         const boot = await api<Bootstrap>('/register', {
-          body: { email, password, name, inviteCode, locale },
+          body: { email, password, name, username: username.trim() || undefined, inviteCode, locale },
         });
         onDone(boot);
       }
@@ -361,6 +362,11 @@ export function LoginScreen({
                   <label className="field">
                     <span>{t('auth.name')}</span>
                     <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" autoFocus required />
+                  </label>
+                  <label className="field">
+                    <span>{t('auth.usernameOptional')}</span>
+                    <input value={username} onChange={(event) => setUsername(event.target.value)} maxLength={31} autoComplete="off" autoCapitalize="none" spellCheck={false} />
+                    <small className="muted">{t('auth.usernameHelp')}</small>
                   </label>
                   <label className="field">
                     <span>{t('auth.inviteCode')}</span>

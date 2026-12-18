@@ -13,7 +13,7 @@ import {
 import { requireAdmin } from '../auth.js';
 import { hashPassword, hashPasswords } from '../crypto.js';
 import { env } from '../env.js';
-import { addAccount, canSendWelcome, emailTaken, eraseAccount, sendWelcomeEmails } from '../services/accounts.js';
+import { addAccount, canSendWelcome, claimableUsername, emailTaken, eraseAccount, sendWelcomeEmails } from '../services/accounts.js';
 import { asyncHandler, param, parse, requireAdminUser } from '../http.js';
 import {
   disconnectUserSockets,
@@ -100,6 +100,7 @@ adminRouter.post(
 );
 
 const updateUserSchema = z.object({
+  username: z.string().max(60).optional(),
   name: z.string().trim().min(1).max(80).optional(),
   role: z.enum(['admin', 'moderator', 'member']).optional(),
   disabled: z.boolean().optional(),
@@ -187,6 +188,10 @@ adminRouter.patch(
       throw new HttpError(400, 'You cannot disable your own account');
     }
 
+    if (input.username !== undefined) {
+      const username = claimableUsername(target.workspace_id, input.username, input.name ?? target.name, target.id);
+      db.prepare('UPDATE users SET username=? WHERE id=?').run(username, target.id);
+    }
     if (input.name) db.prepare('UPDATE users SET name=? WHERE id=?').run(input.name, target.id);
     if (input.role) {
       const dbRole = input.role === 'admin' ? 'admin' : 'member';
@@ -234,7 +239,7 @@ adminRouter.patch(
       action: 'user.update',
       targetType: 'user',
       targetId: target.id,
-      detail: { role: input.role, disabled: input.disabled, passwordReset: Boolean(input.newPassword) },
+      detail: { username: input.username, role: input.role, disabled: input.disabled, passwordReset: Boolean(input.newPassword) },
     });
     emitToWorkspace(target.workspace_id, 'members:update', {});
     res.json({ user: workspaceMembers(target.workspace_id, true).find((u) => u.id === target.id) });

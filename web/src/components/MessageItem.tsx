@@ -50,6 +50,11 @@ export function MessageItem({
   const { t } = useI18n();
   const author = message.author;
   const isBot = author?.role === 'bot';
+  // Only needed when someone else has the same name.
+  const sharedName =
+    author && users.some((user) => user.id !== author.id && user.name === author.name)
+      ? users.find((user) => user.id === author.id)?.username
+      : undefined;
   const viaAI = Boolean(message.metadata?.viaAI) || message.kind === 'ai_answer';
   const approvedBy = message.metadata?.approvedBy;
   const isAIResponse = isBot || message.kind === 'ai_answer';
@@ -200,6 +205,7 @@ export function MessageItem({
         {!grouped ? (
           <div className="msg-head">
             <span className="name">{author?.name ?? 'Unknown member'}</span>
+            {sharedName ? <span className="handle">@{sharedName}</span> : null}
             {isBot ? <span className="bot-badge">BOT</span> : null}
             {viaAI ? (
               <span className="ai-tag" title={approvedBy ? `Approved by ${approvedBy.name}` : 'AI-assisted'}>

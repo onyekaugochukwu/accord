@@ -5,7 +5,8 @@ import { getSmtpConfig, sendWelcomeEmail } from '../email.js';
 import { sweepStoredFiles } from '../files.js';
 import { createNotification } from '../notifications.js';
 import { emitNotice } from '../realtime.js';
-import { newId, now } from '../util.js';
+import { normalizeUsername, suggestUsername, usernameProblem } from '../usernames.js';
+import { HttpError, newId, now } from '../util.js';
 
 const AVATARS = [
   '#e8912d,#c2410c',
@@ -26,6 +27,32 @@ export function emailTaken(workspaceId: string, email: string): boolean {
   );
 }
 
+function usernameTaken(workspaceId: string, username: string, exceptUserId = ''): boolean {
+  return Boolean(
+    db
+      .prepare('SELECT 1 FROM users WHERE workspace_id=? AND username=? AND id != ?')
+      .get(workspaceId, username, exceptUserId),
+  );
+}
+
+/** Returns the username in its stored form, or explains why it cannot be used. */
+export function claimableUsername(workspaceId: string, value: string, name: string, userId = ''): string {
+  const username = normalizeUsername(value);
+  const problem = usernameProblem(username);
+  if (problem) throw new HttpError(400, problem);
+  if (usernameTaken(workspaceId, username, userId)) {
+    const free = suggestUsername(name, (candidate) => usernameTaken(workspaceId, candidate, userId));
+    throw new HttpError(409, `@${username} is already taken. @${free} is free`);
+  }
+  return username;
+}
+
+/** Gives a new account a free username based on its name. */
+export function assignUsername(workspaceId: string, userId: string, name: string): void {
+  const username = suggestUsername(name, (candidate) => usernameTaken(workspaceId, candidate));
+  db.prepare('UPDATE users SET username=? WHERE id=?').run(username, userId);
+}
+
 /**
  * Creates one account. It can read public channels straight away; a private channel needs an
  * invitation or a group. Check `emailTaken` first, with no await in between.
@@ -35,6 +62,7 @@ export function addAccount(input: {
   email: string;
   name: string;
   passwordHash: string;
+  username?: string;
   role?: 'admin' | 'moderator' | 'member';
   locale?: string;
   mustChangePassword?: boolean;
@@ -61,6 +89,8 @@ export function addAccount(input: {
     input.mustChangePassword ? 1 : 0,
     at,
   );
+  if (input.username) db.prepare('UPDATE users SET username=? WHERE id=?').run(input.username, id);
+  else assignUsername(input.workspaceId, id, input.name);
   // These rows only remember what has been read, so older messages do not all count as unread.
   db.prepare(
     `INSERT OR IGNORE INTO channel_members (channel_id,user_id,last_read_at)
@@ -153,7 +183,7 @@ export function eraseAccount(userId: string, withMessages: boolean): void {
          AND channel_id IN (SELECT id FROM channels WHERE type='channel')`,
     ).run(userId);
     db.prepare(
-      `UPDATE users SET email='deleted-' || id || '@accord.invalid', name='Deleted member', password_hash='*',
+      `UPDATE users SET email='deleted-' || id || '@accord.invalid', name='Deleted member', username=NULL, password_hash='*',
          avatar='#8d8d8d,#5c5c5c', role='member', can_review=0, disabled=1, deleted_at=?,
          totp_enabled=0, totp_secret_enc=NULL, must_change_password=0
        WHERE id=?`,
