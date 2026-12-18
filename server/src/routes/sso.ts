@@ -8,17 +8,22 @@ import {
   setSessionCookie,
   toAuthUser,
   createSession,
+  parseCookies,
   type AuthedRequest,
 } from '../auth.js';
-import { db, getWorkspace, getWorkspaceById, type UserRow } from '../db.js';
+import { db, getWorkspace, getWorkspaceById, workspaceSettings, type UserRow } from '../db.js';
 import { env } from '../env.js';
 import { asyncHandler, parse } from '../http.js';
 import { fetchDiscovery, getSsoConfig, saveSsoConfig, ssoSummary } from '../sso.js';
 import { audit } from '../audit.js';
 import { hashPassword, sha256 } from '../crypto.js';
+import { createMfaChallenge } from '../mfa.js';
+import { addAccount, emailTaken } from '../services/accounts.js';
 import { HttpError, newId, now } from '../util.js';
 
 export const ssoRouter = Router();
+
+const STATE_COOKIE = 'accord_sso_state';
 
 function baseUrl(req: { protocol: string; get: (name: string) => string | undefined }): string {
   return (env.appOrigin || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
@@ -77,6 +82,14 @@ ssoRouter.get(
       now() + 10 * 60_000,
       now(),
     );
+    // Ties the sign-in to this browser, so a link from someone else cannot sign you in as them.
+    res.cookie(STATE_COOKIE, state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure,
+      path: '/api/auth/sso',
+      maxAge: 10 * 60_000,
+    });
     const url = new URL(discovery.authorization_endpoint);
     url.searchParams.set('client_id', config.clientId);
     url.searchParams.set('redirect_uri', redirectUri);
@@ -109,6 +122,10 @@ ssoRouter.get(
     const code = String(req.query.code ?? '');
     const state = String(req.query.state ?? '');
     if (!code || !state) throw new HttpError(400, 'Missing SSO code or state');
+    if (parseCookies(req.headers.cookie)[STATE_COOKIE] !== state) {
+      throw new HttpError(400, 'This sign-in was started in another browser. Start again from the sign-in page.');
+    }
+    res.clearCookie(STATE_COOKIE, { path: '/api/auth/sso' });
 
     const stateRow = db
       .prepare('SELECT * FROM sso_states WHERE state_hash=? AND expires_at > ?')
@@ -161,6 +178,11 @@ ssoRouter.get(
     const email = String(payload.email ?? payload.preferred_username ?? '').trim().toLowerCase();
     const name = String(payload.name ?? payload.preferred_username ?? email.split('@')[0] ?? 'Member');
     if (!email) throw new HttpError(400, 'SSO provider did not return an email');
+    // Some providers, including Microsoft, leave this out. An explicit "no" is never accepted, because
+    // the email decides which account is opened.
+    if (payload.email_verified !== undefined && String(payload.email_verified) !== 'true') {
+      throw new HttpError(403, 'Your sign-in provider has not verified this email address');
+    }
     if (config.allowedDomains.length) {
       const domain = email.split('@')[1] ?? '';
       if (!config.allowedDomains.some((entry) => domain === entry || domain.endsWith(`.${entry}`))) {
@@ -169,39 +191,37 @@ ssoRouter.get(
     }
 
     let user = db
-      .prepare('SELECT * FROM users WHERE workspace_id=? AND lower(email)=?')
+      .prepare("SELECT * FROM users WHERE workspace_id=? AND lower(email)=? AND role != 'bot'")
       .get(workspace.id, email) as UserRow | undefined;
     if (!user) {
       if (!config.allowCreate) throw new HttpError(403, 'No Accord account exists for this email');
-      const id = newId();
-      const palette = ['#e8912d,#c2410c', '#7c5cff,#4c1d95', '#36c5f0,#1d6fa3', '#2eb67d,#0f7a52', '#e01e5a,#9d1238'];
-      const count = db
-        .prepare('SELECT COUNT(*) AS total FROM users WHERE workspace_id=?')
-        .get(workspace.id) as { total: number };
-      db.prepare(
-        `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,email_verified,created_at)
-         VALUES (?,?,?,?,?,'member',?,1,?)`,
-      ).run(
-        id,
-        workspace.id,
+      const passwordHash = await hashPassword(randomBytes(24).toString('base64url'));
+      if (emailTaken(workspace.id, email)) throw new HttpError(409, 'Try signing in again');
+      const id = addAccount({
+        workspaceId: workspace.id,
         email,
-        name.slice(0, 80),
-        hashPassword(randomBytes(24).toString('base64url')),
-        palette[Number(count.total) % palette.length]!,
-        now(),
-      );
-      const channels = db
-        .prepare("SELECT id FROM channels WHERE workspace_id=? AND type='channel'")
-        .all(workspace.id) as { id: string }[];
-      for (const channel of channels) {
-        db.prepare('INSERT OR IGNORE INTO channel_members (channel_id,user_id,last_read_at) VALUES (?,?,0)').run(channel.id, id);
-      }
+        name,
+        passwordHash,
+        locale: workspaceSettings(workspace).locale,
+      });
       user = db.prepare('SELECT * FROM users WHERE id=?').get(id) as unknown as UserRow;
     } else {
       db.prepare('UPDATE users SET email_verified=1 WHERE id=?').run(user.id);
       if (payload.name) db.prepare('UPDATE users SET name=? WHERE id=?').run(name.slice(0, 80), user.id);
     }
     if (user.disabled) throw new HttpError(403, 'This account is disabled');
+    if (user.must_change_password) {
+      // They sign in through the school, so the admin's temporary password is switched off instead.
+      db.prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?').run(
+        await hashPassword(randomBytes(24).toString('base64url')),
+        user.id,
+      );
+    }
+    if (user.totp_enabled) {
+      // After the #, so the one-time token never reaches a server log.
+      res.redirect(`/#mfa=${createMfaChallenge(user.id)}`);
+      return;
+    }
 
     const session = createSession(user.id, {
       userAgent: req.get('user-agent') ?? '',

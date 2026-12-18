@@ -33,10 +33,10 @@ test('secretbox encrypts and decrypts provider keys', () => {
   assert.equal(decryptSecret('garbage'), '');
 });
 
-test('password hashing verifies correctly', () => {
-  const hash = hashPassword('correct horse battery staple');
-  assert.ok(verifyPassword('correct horse battery staple', hash));
-  assert.ok(!verifyPassword('wrong password', hash));
+test('password hashing verifies correctly', async () => {
+  const hash = await hashPassword('correct horse battery staple');
+  assert.ok(await verifyPassword('correct horse battery staple', hash));
+  assert.ok(!(await verifyPassword('wrong password', hash)));
 });
 
 test('splitText keeps chunks bounded and preserves content', () => {

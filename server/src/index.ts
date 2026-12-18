@@ -95,7 +95,7 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api/')) return next();
   const authUser = (req as import('./auth.js').AuthedRequest).user;
-  if (!authUser || authUser.emailVerified) return next();
+  if (!authUser || (authUser.emailVerified && !authUser.mustChangePassword)) return next();
   const allowed = new Set([
     '/api/bootstrap',
     '/api/health',
@@ -109,8 +109,13 @@ app.use((req, res, next) => {
     '/api/auth/sso/start',
     '/api/auth/sso/callback',
     '/api/auth/sso/status',
+    '/api/auth/temporary-password',
   ]);
   if (allowed.has(req.path)) return next();
+  if (authUser.mustChangePassword) {
+    res.status(403).json({ error: 'Choose your own password to continue.', code: 'password_change_required' });
+    return;
+  }
   res.status(403).json({ error: 'Verify your email address to continue.', code: 'email_unverified' });
 });
 

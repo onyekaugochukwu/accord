@@ -15,12 +15,19 @@
     "test": "npm run test -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "restore": "node server/scripts/restore-backup.mjs",
-    "restore:offsite": "node server/dist/offsite-restore.js"
+    "restore:offsite": "node server/dist/offsite-restore.js",
+    "test:ui": "npm run build && node --test web/test/ui.test.mjs"
   },
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "concurrently": "^9.2.1",
+    "puppeteer-core": "^26.0.0"
   },
   "engines": {
     "node": ">=22.5"
+  },
+  "overrides": {
+    "sharp": "^0.35.6",
+    "tar": "^8.1.10",
+    "glob": "^15.0.8"
   }
 }

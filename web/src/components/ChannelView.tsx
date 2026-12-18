@@ -200,7 +200,7 @@ export function ChannelView({
           <span className="topic-text">
             {isDm ? (
               <>
-                {other ? (online.has(other.id) ? t('channel.activeNow') : t('channel.offline')) : t('channel.directMessage')} · {t('channel.filesLocal')}
+                {other ? (online.has(other.id) ? t('channel.activeNow') : t('channel.offline')) : t('channel.directMessage')}
               </>
             ) : (
               <>
@@ -239,7 +239,7 @@ export function ChannelView({
               <Icon name="clock" size={17} />
             </button>
           ) : null}
-          {!isDm ? (
+          {!isDm && !channel.isPrivate ? (
             <span className="members" title={t('channel.workspaceMembers')}>
               <Icon name="users" size={17} /> {users.length}
             </span>

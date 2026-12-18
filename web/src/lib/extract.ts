@@ -9,7 +9,8 @@ export async function extractPdf(
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
   const data = new Uint8Array(await file.arrayBuffer());
-  const doc = await pdfjs.getDocument({ data }).promise;
+  const loading = pdfjs.getDocument({ data });
+  const doc = await loading.promise;
   const chunks: TextChunk[] = [];
   try {
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
@@ -26,7 +27,7 @@ export async function extractPdf(
       onProgress(Math.round((pageNumber / doc.numPages) * 100));
     }
   } finally {
-    void doc.destroy();
+    void loading.destroy();
   }
   return chunks;
 }

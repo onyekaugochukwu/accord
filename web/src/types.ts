@@ -7,6 +7,7 @@ export interface User {
   canReview?: boolean;
   mfaEnabled?: boolean;
   emailVerified?: boolean;
+  mustChangePassword?: boolean;
   locale?: string;
   disabled?: number;
   createdAt?: number;
@@ -154,6 +155,7 @@ export interface WorkspaceSettings {
   locale?: string;
   theme?: 'light' | 'dark' | 'system';
   broadcastMentionPermission: 'admins' | 'moderators' | 'members';
+  draftWithoutTag: boolean;
 }
 
 export interface WorkspaceInfo {

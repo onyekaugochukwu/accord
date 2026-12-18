@@ -565,6 +565,21 @@ function RulesTab({
       </div>
 
       <label className="check-row">
+        <input
+          type="checkbox"
+          checked={form.draftWithoutTag}
+          onChange={(event) => update('draftWithoutTag', event.target.checked)}
+        />
+        <span>
+          <strong>Draft an answer to every question</strong>
+          <small>
+            When off, the AI only drafts if the question tags an admin. Posts by admins and moderators always need a
+            tag. Nothing is published without approval either way, but more drafts use more tokens.
+          </small>
+        </span>
+      </label>
+
+      <label className="check-row">
         <input type="checkbox" checked={form.aiPaused} onChange={(event) => update('aiPaused', event.target.checked)} />
         <span>
           <strong>Pause the AI assistant</strong>
@@ -627,13 +642,21 @@ function MembersTab({
   const [importResult, setImportResult] = useState<{
     created: { name: string; email: string; role: string; password: string; groups: string[] }[];
     errors: { line: number; error: string }[];
+    warnings: { line: number; error: string }[];
+    emailing: boolean;
   } | null>(null);
+  const [canEmail, setCanEmail] = useState(false);
+  const [sendWelcome, setSendWelcome] = useState(true);
+  const [deleting, setDeleting] = useState<User | null>(null);
+  const [confirmName, setConfirmName] = useState('');
+  const [deleteMessages, setDeleteMessages] = useState(false);
   const [importing, setImporting] = useState(false);
 
   async function load() {
     try {
-      const result = await api<{ users: User[] }>('/admin/users');
+      const result = await api<{ users: User[]; canEmail: boolean }>('/admin/users');
       setUsers(result.users);
+      setCanEmail(result.canEmail);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -648,7 +671,7 @@ function MembersTab({
     setBusy(true);
     setError('');
     try {
-      await api('/admin/users', { body: { name, email, password, role } });
+      await api('/admin/users', { body: { name, email, password, role, sendWelcome: canEmail && sendWelcome } });
       setName('');
       setEmail('');
       setPassword('');
@@ -681,7 +704,9 @@ function MembersTab({
       const result = await api<{
         created: { name: string; email: string; role: string; password: string; groups: string[] }[];
         errors: { line: number; error: string }[];
-      }>('/admin/users/import', { body: { csv, defaultRole: 'member' } });
+        warnings: { line: number; error: string }[];
+        emailing: boolean;
+      }>('/admin/users/import', { body: { csv, defaultRole: 'member', sendWelcome: canEmail && sendWelcome } });
       setImportResult(result);
       await load();
       onMembersChanged();
@@ -712,6 +737,44 @@ function MembersTab({
     anchor.remove();
     URL.revokeObjectURL(url);
   }
+
+  async function emailLink(user: User) {
+    try {
+      await api(`/admin/users/${user.id}/welcome`, { method: 'POST' });
+    } catch (err) {
+      onNotice(errorMessage(err), 'warn');
+    }
+  }
+
+  async function deleteUser(event: React.FormEvent) {
+    event.preventDefault();
+    if (!deleting) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/admin/users/${deleting.id}`, { method: 'DELETE', body: { confirmName, deleteMessages } });
+      onNotice(`${deleting.name}’s account was deleted.`, 'success');
+      setDeleting(null);
+      await load();
+      onMembersChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const welcomeOption = canEmail ? (
+    <label className="check-row">
+      <input type="checkbox" checked={sendWelcome} onChange={(event) => setSendWelcome(event.target.checked)} />
+      <span>
+        <strong>Email a sign-in link</strong>
+        <small>Each person gets a link to choose their own password. It works for 7 days.</small>
+      </span>
+    </label>
+  ) : (
+    <p className="muted small">Set up email under Settings → Email to send people their sign-in link automatically.</p>
+  );
 
   async function resetPassword(user: User) {
     const next = window.prompt(`New password for ${user.name} (min 8 characters):`);
@@ -765,13 +828,62 @@ function MembersTab({
                 Reset 2FA
               </button>
             ) : null}
+            {canEmail && user.id !== me.id && !user.disabled ? (
+              <button className="btn btn-ghost btn-small" onClick={() => void emailLink(user)}>
+                Email sign-in link
+              </button>
+            ) : null}
+            {user.id !== me.id ? (
+              <button
+                className="btn btn-danger-ghost btn-small"
+                onClick={() => {
+                  setDeleting(user);
+                  setConfirmName('');
+                  setDeleteMessages(false);
+                  setError('');
+                }}
+              >
+                Delete
+              </button>
+            ) : null}
           </div>
         ))}
       </div>
 
+      {deleting ? (
+        <form className="rules-box danger-zone" onSubmit={deleteUser}>
+          <h4>Delete {deleting.name}’s account</h4>
+          <p className="muted small">
+            This cannot be undone. It removes their name, email, and sign-in. Their messages stay, shown as “Deleted
+            member”, unless you tick the box. Approved AI answers stay in the library, and existing backups still
+            contain the account until they expire.
+          </p>
+          <label className="check-row">
+            <input type="checkbox" checked={deleteMessages} onChange={(event) => setDeleteMessages(event.target.checked)} />
+            <span>
+              <strong>Also delete every message and file they posted</strong>
+              <small>Includes their direct messages.</small>
+            </span>
+          </label>
+          <label className="field">
+            <span>Type “{deleting.name}” to confirm</span>
+            <input value={confirmName} onChange={(event) => setConfirmName(event.target.value)} autoFocus />
+          </label>
+          {error ? <div className="form-error">{error}</div> : null}
+          <div className="form-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setDeleting(null)}>
+              Cancel
+            </button>
+            <button className="btn btn-danger-ghost" disabled={busy || confirmName.trim() !== deleting.name.trim()}>
+              Delete account
+            </button>
+          </div>
+        </form>
+      ) : null}
+
       <form className="member-create" onSubmit={create}>
         <h4>Add a member</h4>
-        <p className="muted small">Members sign in with these credentials. Share the invite code for self-registration instead if you prefer.</p>
+        <p className="muted small">They choose their own password the first time they sign in. To let people sign up by themselves, share the join link under Workspace instead.</p>
         <div className="form-grid">
           <label className="field">
             <span>Name</span>
@@ -797,6 +909,7 @@ function MembersTab({
             </select>
           </label>
         </div>
+        {welcomeOption}
         {error ? <div className="form-error">{error}</div> : null}
         <div className="form-actions">
           <button className="btn btn-primary" disabled={busy}>
@@ -809,7 +922,7 @@ function MembersTab({
         <h4>Import users from CSV</h4>
         <p className="muted small">
           Columns: name,email,role,groups. Roles: admin, moderator, member. Groups are semicolon-separated.
-          Each account gets a generated temporary password.
+          Each account gets a generated temporary password, which its owner replaces at the first sign-in.
         </p>
         <input
           type="file"
@@ -829,6 +942,7 @@ function MembersTab({
             placeholder={'name,email,role,groups\nAda Lovelace,ada@example.edu,member,Cohort A\nGrace Hopper,grace@example.edu,moderator,Cohort A'}
           />
         </label>
+        {welcomeOption}
         {error ? <div className="form-error">{error}</div> : null}
         <div className="form-actions">
           {importResult ? (
@@ -859,6 +973,14 @@ function MembersTab({
                 ))}
               </ul>
             ) : null}
+            {importResult.warnings.length ? (
+              <ul className="import-errors">
+                {importResult.warnings.map((entry) => (
+                  <li key={`${entry.line}-${entry.error}`}>Line {entry.line}: {entry.error}</li>
+                ))}
+              </ul>
+            ) : null}
+            {importResult.emailing ? <p className="small">Sign-in links are being emailed. You will be told when they are done.</p> : null}
             <p className="muted small">Download the credentials now; temporary passwords are not stored in plaintext.</p>
           </div>
         ) : null}
@@ -986,12 +1108,23 @@ function WorkspaceTab({
     }
   }
 
+  const joinLink = `${window.location.origin}/join#code=${encodeURIComponent(inviteCode)}`;
+
+  async function copyJoinLink() {
+    try {
+      await navigator.clipboard.writeText(joinLink);
+      onNotice('Join link copied.', 'success');
+    } catch {
+      onNotice('Could not copy. Select the link and copy it yourself.', 'warn');
+    }
+  }
+
   async function rotate() {
-    if (!window.confirm('Rotate the invite code? Existing codes stop working.')) return;
+    if (!window.confirm('Create a new join link? The current link and code stop working.')) return;
     try {
       const result = await api<{ inviteCode: string }>('/admin/invite/rotate', { method: 'POST' });
       setInviteCode(result.inviteCode);
-      onNotice('Invite code rotated.', 'success');
+      onNotice('New join link created.', 'success');
     } catch (err) {
       onNotice(errorMessage(err), 'warn');
     }
@@ -1159,12 +1292,18 @@ function WorkspaceTab({
       </div>
 
       <div className="rules-box">
-        <h4>Invite code</h4>
-        <p className="muted small">New members can register with this code from the sign-in screen.</p>
+        <h4>Join link</h4>
+        <p className="muted small">
+          Anyone with this link can create a member account. Limit it by date or email domain under Guardrails. The code
+          also works on its own: <code>{inviteCode}</code>
+        </p>
         <div className="invite-row">
-          <code className="invite-code">{inviteCode}</code>
+          <input className="invite-link" readOnly value={joinLink} aria-label="Join link" onFocus={(event) => event.target.select()} />
+          <button className="btn btn-primary btn-small" onClick={() => void copyJoinLink()}>
+            Copy link
+          </button>
           <button className="btn btn-ghost btn-small" onClick={() => void rotate()}>
-            Rotate code
+            New link
           </button>
         </div>
       </div>

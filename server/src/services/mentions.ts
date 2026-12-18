@@ -13,12 +13,6 @@ export function broadcastMentionScope(body: string): 'channel' | 'here' | 'all' 
   return null;
 }
 
-interface AdminRow {
-  id: string;
-  name: string;
-  role: string;
-}
-
 export function extractMentionTokens(body: string): string[] {
   const ids = new Set<string>();
   for (const match of body.matchAll(/<@([a-zA-Z0-9-]+)>/g)) {
@@ -27,59 +21,48 @@ export function extractMentionTokens(body: string): string[] {
   return [...ids];
 }
 
+const WORD = /^[\p{L}\p{N}_.-]+/u;
+
+/**
+ * People named after an @. A full name ("@Sam Okafor") wins. A first name on its own reaches
+ * everyone who has it, so nobody is silently missed when two people share one.
+ */
 export function resolveMentionedUsers(body: string, workspaceId: string): string[] {
   const users = db
     .prepare("SELECT id, name FROM users WHERE workspace_id=? AND role != 'bot' AND disabled=0")
     .all(workspaceId) as unknown as { id: string; name: string }[];
-  if (!users.length) return [];
+  const people = users.map((user) => ({
+    id: user.id,
+    full: user.name.toLowerCase(),
+    first: user.name.split(/\s+/)[0]!.toLowerCase(),
+  }));
+  const ids = new Set(people.map((person) => person.id));
+  const matched = new Set(extractMentionTokens(body).filter((id) => ids.has(id)));
 
-  const byId = new Map(users.map((user) => [user.id, user]));
-  const matched = new Set<string>();
-  for (const id of extractMentionTokens(body)) {
-    if (byId.has(id)) matched.add(id);
-  }
-
-  const nameMap = new Map<string, string>();
-  for (const user of users) {
-    nameMap.set(user.name.toLowerCase(), user.id);
-    const first = user.name.split(/\s+/)[0]?.toLowerCase();
-    if (first) nameMap.set(first, user.id);
-  }
-  for (const match of body.matchAll(/(^|[^\w@])@([\p{L}\p{N}_.-]+)/gu)) {
-    const name = match[2]?.toLowerCase().replace(/[.-]+$/, '');
-    if (!name || BROADCAST_MENTIONS.has(name)) continue;
-    const id = nameMap.get(name);
-    if (id) matched.add(id);
+  for (const match of body.matchAll(/(^|[^\w@])@/g)) {
+    const rest = body.slice(match.index + match[0].length).toLowerCase();
+    const named = people.filter(
+      (person) => rest.startsWith(person.full) && !/^[\p{L}\p{N}_]/u.test(rest.slice(person.full.length)),
+    );
+    const longest = Math.max(0, ...named.map((person) => person.full.length));
+    let found = named.filter((person) => person.full.length === longest);
+    if (!found.length) {
+      const word = WORD.exec(rest)?.[0].replace(/[.-]+$/, '');
+      if (!word || BROADCAST_MENTIONS.has(word)) continue;
+      found = people.filter((person) => person.first === word);
+    }
+    for (const person of found) matched.add(person.id);
   }
   return [...matched];
 }
 
 export function resolveAdminMentions(body: string, workspaceId: string): string[] {
-  const admins = db
-    .prepare("SELECT id, name, role FROM users WHERE workspace_id=? AND role='admin' AND disabled=0")
-    .all(workspaceId) as unknown as AdminRow[];
-  if (!admins.length) return [];
-
-  const byId = new Map(admins.map((admin) => [admin.id, admin]));
-  const matched = new Set<string>();
-
-  for (const id of extractMentionTokens(body)) {
-    if (byId.has(id)) matched.add(id);
-  }
-
-  const nameMap = new Map<string, string>();
-  for (const admin of admins) {
-    nameMap.set(admin.name.toLowerCase(), admin.id);
-    const first = admin.name.split(/\s+/)[0]?.toLowerCase();
-    if (first) nameMap.set(first, admin.id);
-  }
-
-  for (const match of body.matchAll(/(^|[^\w@])@([\p{L}\p{N}_.-]+)/gu)) {
-    const name = match[2]?.toLowerCase().replace(/[.-]+$/, '');
-    if (!name || BROADCAST_MENTIONS.has(name)) continue;
-    const id = nameMap.get(name);
-    if (id) matched.add(id);
-  }
-
-  return [...matched];
+  const admins = new Set(
+    (
+      db.prepare("SELECT id FROM users WHERE workspace_id=? AND role='admin' AND disabled=0").all(workspaceId) as {
+        id: string;
+      }[]
+    ).map((row) => row.id),
+  );
+  return resolveMentionedUsers(body, workspaceId).filter((id) => admins.has(id));
 }

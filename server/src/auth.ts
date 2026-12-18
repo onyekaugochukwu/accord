@@ -16,6 +16,7 @@ export interface AuthUser {
   canReview: boolean;
   mfaEnabled: boolean;
   emailVerified: boolean;
+  mustChangePassword: boolean;
   locale: string;
   avatar: string;
 }
@@ -35,6 +36,7 @@ export function toAuthUser(user: UserRow): AuthUser {
     canReview: user.role === 'admin' || Boolean(user.can_review),
     mfaEnabled: Boolean(user.totp_enabled),
     emailVerified: Boolean(user.email_verified),
+    mustChangePassword: Boolean(user.must_change_password),
     locale: user.locale || 'en',
     avatar: user.avatar,
   };
@@ -195,15 +197,10 @@ export function clearLoginFailures(key: string): void {
   loginAttempts.delete(key);
 }
 
-export function authenticate(email: string, password: string): UserRow {
-  const matches = findUsersByCredentials(email, password);
-  if (!matches.length) throw new HttpError(401, 'Incorrect email or password');
-  return matches[0]!;
-}
-
-export function findUsersByCredentials(email: string, password: string): UserRow[] {
+export async function findUsersByCredentials(email: string, password: string): Promise<UserRow[]> {
   const rows = db
     .prepare("SELECT * FROM users WHERE lower(email)=lower(?) AND role != 'bot' AND disabled=0")
     .all(email.trim()) as unknown as UserRow[];
-  return rows.filter((user) => verifyPassword(password, user.password_hash));
+  const matches = await Promise.all(rows.map((user) => verifyPassword(password, user.password_hash)));
+  return rows.filter((_, index) => matches[index]);
 }

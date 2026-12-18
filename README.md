@@ -13,7 +13,8 @@ Accord is built for a VPS or home server: SQLite is the only database, and chat 
 - Roles: Admin, Moderator (review AI drafts, open questions, and read the KB), Member
 - Optional TOTP two-factor authentication with one-time recovery codes; admins can reset a member's 2FA
 - Session management: list active sessions, revoke individual sessions, or sign out all other devices
-- CSV user import with generated temporary passwords and optional group assignment
+- Join link for self-registration, CSV user import with optional group assignment, and emailed sign-in links
+- Account deletion that removes the person's details and, if chosen, their messages
 - Invite controls: expiry date and allowed email domains
 - Groups for private-channel access; admins manage group membership and channel bindings
 - Threads, reactions, mentions, typing indicators, presence, unread counts
@@ -44,7 +45,7 @@ Accord is built for a VPS or home server: SQLite is the only database, and chat 
 - Slack-style broadcast mentions (@channel, @here, @all/@everyone) with admin-only defaults, workspace-configurable permissions, and composer warnings
 - Pinned-message bar at the top of channels, plus AI thread summaries with the configured chat provider
 - Localization with English, Spanish, French, and Arabic dictionaries, per-user and per-workspace locale preferences, RTL layout, and English fallback
-- First-run setup, invite-code registration, admin-created accounts, profile/password management
+- First-run setup, a short welcome for new members, invite-code registration, admin-created accounts, profile/password management
 
 ### Knowledge base
 - Admin sources: pasted text, PDF, Zoom transcripts (`.vtt`), audio, video, and web URLs
@@ -58,8 +59,8 @@ Accord is built for a VPS or home server: SQLite is the only database, and chat 
 
 ### Approval-gated AI Q&A
 - Admins designate a channel as an AI question channel at creation or in channel settings
-- A question triggers a draft only when it tags an admin (`@Sam` or a mention token)
-- Drafts are visible **only to workspace admins** (private API + admin-only socket room); the asker sees ephemeral status notices
+- Every question posted by a member triggers a draft. **Guardrails → Draft an answer to every question** can limit this to questions that tag an admin; posts by admins and moderators always need a tag
+- Drafts are visible **only to admins and moderators** (private API and socket room); the asker sees ephemeral status notices
 - Claim/lock workflow: the first admin to claim a draft gets an editable copy; other admins see “Sam is reviewing…” and cannot publish. Claims expire after a configurable timeout
 - Approve as-is, edit then approve, or reject and write your own answer
 - **No auto-accept:** the API requires a claim owned by the approving admin; nothing is posted automatically
@@ -205,8 +206,8 @@ WebSockets are proxied automatically. If the public origin differs from the forw
 2. Default channels: `#general`, `#questions` (AI question channel), `#random`.
 3. Admins can:
    - create accounts in **Settings → Members**
-   - share the invite code from **Settings → Workspace** for self-registration
-   - rotate the invite code, change roles, disable accounts, reset passwords (reset forces sign-out)
+   - share the join link from **Settings → Workspace** for self-registration
+   - create a new join link (the old one stops working), change roles, disable accounts, reset passwords (reset forces sign-out)
 4. The built-in `Accord AI` bot account is hidden from member lists and cannot sign in.
 
 ### Password recovery
@@ -224,7 +225,21 @@ The response to a reset request is always generic, so it does not reveal whether
 
 ### Identity and onboarding
 
-- Admins can import up to 500 users from CSV (`name,email,role,groups`). Each account gets a generated temporary password; the admin can download the credentials once. Groups are matched by name.
+- Admins can import up to 500 users from CSV (`name,email,role,groups`). Each account gets a generated temporary password; the admin can download the credentials once. Groups are matched by name, and unknown group names are reported.
+- A password chosen by an admin (new account, import, or reset) is temporary: its owner must replace it before anything else opens.
+- With email configured, admins can send each person a link to choose their own password. It works for 7 days and can be sent again from **Members**. Set `APP_ORIGIN` so the link uses the public address.
+- Deleting an account cannot be undone. It removes the name, email, sign-in, groups, and notifications. Messages stay under “Deleted member” unless the admin also deletes them. Approved answers stay in the library, and existing backups keep the account until they expire.
+- Single sign-on refuses an email the provider marks as unverified, and asks for the Accord 2FA code when the member has 2FA on.
+- Members see other people's name, photo, and role. Only admins see email addresses and 2FA status.
+
+### Private channels
+
+A private channel opens only for admins, people invited to it, and members of its groups. Admins can see who has access and remove people under the channel's options. Making a public channel private removes everyone except admins and its groups.
+
+**Upgrading from a version without the “Who has access” list:** older versions gave new accounts access to existing private channels and did not record who was really invited. The upgrade therefore keeps access only for admins and groups. Invite everyone else again.
+
+### Invitations and 2FA
+
 - Invite codes can be given an expiry timestamp and an email-domain allowlist under **Guardrails**. Self-registration rejects expired invites and non-matching domains.
 - Members can enable TOTP 2FA from **Profile & settings → Profile** using any authenticator app. Ten single-use recovery codes are shown once. Sign-in becomes password + 6-digit code (or recovery code). Admins can reset a member's 2FA from **Members**.
 - Profile settings list active sessions with device/User-Agent, IP, creation/last-active time, and allow revoking individual sessions or all other sessions. A password reset or admin reset invalidates sessions; a 2FA change does not silently remove other sessions unless revoked.
@@ -264,14 +279,14 @@ Keys are encrypted with AES-256-GCM using `ACCORD_SECRET` (or a generated `data/
 
 1. An admin makes a channel an AI question channel (checkbox during creation, or the gear icon in the channel header).
 2. Optionally bind KB tags to it (e.g. `cohort-1`). Empty scopes search all workspace documents.
-3. A member posts a question in that channel and tags an admin: `@Sam when is the module 2 deadline?`
+3. A member posts a question in that channel and does not need to tag anyone: `When is the module 2 deadline?`
 4. Accord checks:
    - Is the AI paused?
    - Is the question under `maxQuestionChars` (default 1,500)?
    - Is the user under the trigger quota (default 5 per 15 minutes)?
    - Is the workspace daily token budget exhausted?
 5. If any check fails, the message **still posts**, the AI is skipped, and the asker gets an ephemeral notice explaining why.
-6. Otherwise Accord retrieves scoped KB chunks (hybrid) and optional web results, drafts an answer with inline citations, and emits the draft **only to admins**. The asker sees “AI drafting…”, then “ready for review”.
+6. Otherwise Accord retrieves scoped KB chunks (hybrid) and optional web results, drafts an answer with inline citations, and emits the draft **only to reviewers** (admins and moderators who can read the channel). The asker sees “AI drafting…”, then “ready for review”.
 7. An admin claims the draft in the thread or in **AI triage**. The claim is exclusive (with a timeout); others see the reviewer's name.
 8. The reviewer can:
    - **Approve & post** the draft as-is or after editing
@@ -282,7 +297,11 @@ Keys are encrypted with AES-256-GCM using `ACCORD_SECRET` (or a generated `data/
    - `Post as the approving admin, tagged “via Accord AI”` (default)
    - `Post as Accord AI, tagged “Approved by <admin>”`
 
-Drafts, claims, citations, and provider details are server-side admin-only. The thread's draft card and the triage queue are never shown to members.
+If drafting fails, reviewers are notified (at most once an hour) and the question waits under **AI triage → Failed** until it is answered or resolved.
+
+Mentioning a full name (`@Sam Okafor`) notifies that person. A first name alone notifies everyone who has it.
+
+Drafts, claims, and provider details are limited to reviewers on the server. The thread's draft card and the triage queue are never shown to members.
 
 ### Workspace lifecycle and retention
 
@@ -295,7 +314,7 @@ Admins can disable a workspace from **Settings → Workspace**:
 - All content and accounts are retained; nothing is deleted.
 - Any admin can sign in and re-enable it from the disabled-workspace screen.
 
-There is currently no bulk “delete workspace” action. Individual messages and KB sources can be deleted, but full erasure (including database pages, backups, external provider logs, and members' local browser files) requires an explicit operator procedure rather than a button.
+**Delete workspace** erases everything on the server; see [Backups, restore, retention, and deletion](#backups-restore-retention-and-deletion) for what it cannot reach.
 
 ### Guardrails and defaults
 
@@ -407,7 +426,8 @@ accord/
 npm run dev        # server + Vite dev
 npm run build      # typecheck + build web + compile server
 npm start          # run built server
-npm test           # server tests (crypto, chunking, hybrid search, limits, mock AI)
+npm test           # server tests, including accounts, private channels, and single sign-on
+npm run test:ui    # builds, then uses the app in Chrome (set CHROME_BIN if it is not found)
 npm run typecheck  # both workspaces
 npm run restore:offsite  # list or restore off-site backups
 ```

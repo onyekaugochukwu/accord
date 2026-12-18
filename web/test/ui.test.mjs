@@ -1,0 +1,273 @@
+// Uses the built app the way a student and a teacher would, in a real browser.
+// Run with `npm run test:ui`. Set CHROME_BIN if Chrome is not in a usual place, and SHOTS to a
+// folder to keep screenshots.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, afterEach, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const repo = fileURLToPath(new URL('../..', import.meta.url));
+const chrome = [
+  process.env.CHROME_BIN,
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+].find((path) => path && existsSync(path));
+
+const password = 'a-good-password';
+const phone = { width: 390, height: 844, isMobile: true, hasTouch: true };
+const laptop = { width: 1366, height: 768 };
+
+/** A one-page PDF containing `text`. */
+function makePdf(text) {
+  const stream = `BT /F1 18 Tf 60 700 Td (${text}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const at = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return at;
+  });
+  const start = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}`;
+  return `${pdf}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
+}
+
+describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_BIN' }, () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'accord-ui-test-'));
+  const problems = [];
+  let origin, server, browser, teacherCookie, invite, teacher;
+  let shot = 0;
+
+  async function api(cookie, method, path, body) {
+    const res = await fetch(`${origin}/api${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', cookie, connection: 'close' },
+      body: body && JSON.stringify(body),
+    });
+    const json = await res.json();
+    assert.ok(res.ok, `${method} ${path}: ${JSON.stringify(json)}`);
+    return { ...json, cookie: res.headers.getSetCookie()[0]?.split(';')[0] };
+  }
+  async function open(viewport, path = '/', cookie = '') {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', (error) => problems.push(String(error)));
+    page.on('dialog', (dialog) => void dialog.accept());
+    await page.setViewport(viewport);
+    if (cookie) {
+      const [name, value] = cookie.split('=');
+      await context.setCookie({ name, value, domain: '127.0.0.1', path: '/' });
+    }
+    await page.goto(origin + path);
+    return page;
+  }
+  const press = (page, text, within = 'button') => page.locator(`${within} ::-p-text(${text})`).click();
+  const see = (page, text) => page.locator(`::-p-text(${text})`).wait();
+  const type = (page, selector, text) => page.locator(selector).fill(text);
+  async function look(page, name) {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 0, `${name} scrolls sideways by ${overflow}px`);
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${++shot}-${name}.png`) });
+  }
+  async function send(page, text) {
+    await page.locator('.composer-input').click();
+    await page.keyboard.type(text);
+    await page.locator('.send-btn').click();
+  }
+
+  before(async () => {
+    const port = await new Promise((resolve) => {
+      const probe = createServer().listen(0, '127.0.0.1', () => {
+        const { port: free } = probe.address();
+        probe.close(() => resolve(free));
+      });
+    });
+    origin = `http://127.0.0.1:${port}`;
+    server = spawn(process.execPath, ['server/dist/index.js'], {
+      cwd: repo,
+      env: { ...process.env, NODE_ENV: 'production', PORT: String(port), DATA_DIR: dataDir, ACCORD_SECRET: 'test-only', APP_ORIGIN: origin },
+    });
+    let log = '';
+    server.stdout.on('data', (data) => (log += data));
+    server.stderr.on('data', (data) => (log += data));
+    for (const end = Date.now() + 15_000; ; ) {
+      if (await fetch(`${origin}/api/health`).then((res) => res.ok, () => false)) break;
+      assert.ok(Date.now() < end && server.exitCode === null, `The server did not start:\n${log}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const setup = await api('', 'POST', '/setup', { workspaceName: 'Test School', name: 'Tess Teacher', email: 'tess@example.test', password });
+    teacherCookie = setup.cookie;
+    invite = setup.workspace.inviteCode;
+    for (const kind of ['chat', 'embedding']) await api(teacherCookie, 'PUT', `/admin/providers/${kind}`, { provider: 'mock', model: `mock-${kind}` });
+    browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+    teacher = await open(laptop, '/', teacherCookie);
+  });
+
+  afterEach(async () => {
+    if (process.env.SHOTS) {
+      for (const context of browser.browserContexts()) {
+        for (const page of await context.pages()) {
+          if (page.url().startsWith(origin)) await page.screenshot({ path: join(process.env.SHOTS, `${++shot}-end.png`) });
+        }
+      }
+    }
+    assert.deepEqual(problems.splice(0), []);
+  });
+
+  after(async () => {
+    await browser?.close();
+    server?.kill();
+  });
+
+  test('a student joins by link, asks without tagging anyone, and gets the approved answer', async () => {
+    const page = await open(phone, `/join#code=${invite}`);
+    await type(page, 'input[autocomplete=name]', 'Ada Student');
+    await type(page, 'input[type=email]', 'ada@example.test');
+    await type(page, 'input[type=password]', password);
+    await look(page, 'phone-join');
+    await page.locator('form .btn-primary').click();
+    await see(page, 'Welcome to Test School');
+    await look(page, 'phone-welcome');
+    assert.doesNotMatch(page.url(), /join|code=/, 'the code is gone from the address');
+    assert.equal(await page.$eval('.chan-title', (node) => node.textContent.trim()), 'general');
+    for (const hidden of ['.sidebar', '.skip-link']) {
+      assert.equal(await page.$eval(hidden, (node) => getComputedStyle(node).boxShadow), 'none', `${hidden} casts a shadow`);
+    }
+
+    await press(page, 'Ask a question');
+    await page.locator('.chan-title ::-p-text(questions)').wait();
+    await send(page, 'When is the module deadline?');
+
+    await teacher.locator('.rail-btn .rail-dot').wait();
+    await teacher.locator('.rail-btn[title="AI triage"]').click();
+    await press(teacher, 'Claim & open');
+    await teacher.locator('.draft-actions').wait();
+    await look(teacher, 'laptop-draft');
+    await press(teacher, 'Accept AI response');
+    await teacher.waitForFunction(() => !document.querySelector('.draft-card'));
+    await page.locator('.msg-citations, ::-p-text(1 reply)').wait();
+    await look(page, 'phone-answered');
+
+    await page.reload();
+    await page.locator('.composer-input').wait();
+    assert.equal(await page.$('.modal'), null, 'the welcome appears once');
+  });
+
+  test('someone with a temporary password chooses their own first', async () => {
+    await api(teacherCookie, 'POST', '/admin/users', { name: 'Sam One', email: 'sam1@example.test', password });
+    const page = await open(phone);
+    await type(page, 'input[type=email]', 'sam1@example.test');
+    await type(page, 'input[type=password]', password);
+    await page.locator('form .btn-primary').click();
+    await see(page, 'Choose your own password');
+    await look(page, 'phone-temporary-password');
+    const fields = await page.$$('input[type=password]');
+    for (const field of fields) await field.type('sam-chose-this');
+    await page.locator('form .btn-primary').click();
+    await see(page, 'Welcome to Test School');
+  });
+
+  test('mentions use full names and grouped messages line up', async () => {
+    const { cookie } = await api('', 'POST', '/register', { inviteCode: invite, name: 'Sam Two', email: 'sam2@example.test', password });
+    const page = await open(laptop, '/', cookie);
+    await press(page, 'Look around first');
+    await page.locator('.composer-input').click();
+    await page.keyboard.type('Hello @Sam');
+    await press(page, 'Sam One', '.mention-option');
+    assert.equal(await page.$eval('.composer-input', (node) => node.value), 'Hello @Sam One ');
+    await page.locator('.send-btn').click();
+    await page.locator('.msg .mention ::-p-text(@Sam One)').wait();
+    await send(page, 'A second message');
+    await page.locator('.msg.cont').wait();
+    const lefts = await page.$$eval('.msg .msg-text', (nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().left)));
+    assert.equal(new Set(lefts).size, 1, `messages start at ${lefts}`);
+    assert.ok(await page.$eval('.rail-notif svg', (node) => node.childElementCount > 0), 'the bell is drawn');
+    await look(page, 'laptop-mention');
+  });
+
+  test('an admin sees and removes access to a private channel', async () => {
+    const { channel } = await api(teacherCookie, 'POST', '/channels', { name: 'staff-room-for-planning', isPrivate: true });
+    const { users } = await api(teacherCookie, 'GET', '/users');
+    const ada = users.find((user) => user.name === 'Ada Student');
+    await api(teacherCookie, 'POST', `/channels/${channel.id}/members`, { userIds: [ada.id] });
+
+    const small = await open(phone, `/#c=${channel.id}`, teacherCookie);
+    await small.locator('.private-badge').wait();
+    await look(small, 'phone-private-channel');
+
+    await press(teacher, 'staff-room', '.ch');
+    await teacher.locator('.chan-title ::-p-text(staff-room)').wait();
+    await teacher.locator('.head-right button[title*="ptions"]').click();
+    await teacher.locator('.access-row ::-p-text(Ada Student)').wait();
+    await look(teacher, 'laptop-access');
+    await press(teacher, 'Remove', '.access-row button');
+    await teacher.waitForFunction(() => !document.querySelector('.access-list')?.textContent.includes('Ada Student'));
+    await teacher.keyboard.press('Escape');
+  });
+
+  test('an admin copies the join link, imports students, and deletes an account', async () => {
+    await teacher.locator('button.side-head-name').click();
+    await press(teacher, 'Workspace', '.settings-nav button');
+    const link = await teacher.locator('.invite-link').waitHandle();
+    assert.equal(await link.evaluate((node) => node.value), `${origin}/join#code=${invite}`);
+    await look(teacher, 'laptop-join-link');
+
+    await press(teacher, 'Members', '.settings-nav button');
+    const csv = await teacher.waitForSelector('.modal textarea');
+    await csv.type('name,email,role,groups\nIvy Import,ivy@example.test,member,\nJon Import,jon@example.test,member,Nowhere');
+    await press(teacher, 'Import users', '.modal button');
+    await see(teacher, 'there is no such group');
+    await look(teacher, 'laptop-import');
+
+    const row = await teacher.evaluateHandle(() =>
+      [...document.querySelectorAll('.modal .btn-danger-ghost')].map((b) => b.parentElement).find((r) => r.textContent.includes('Ivy Import')),
+    );
+    await (await row.$('.btn-danger-ghost')).click();
+    await type(teacher, '.danger-zone .field input', 'Ivy Import');
+    await look(teacher, 'laptop-delete');
+    await press(teacher, 'Delete account', '.danger-zone button');
+    await teacher.waitForFunction(() => !document.querySelector('.danger-zone input'));
+    const { users } = await api(teacherCookie, 'GET', '/admin/users');
+    assert.deepEqual(users.filter((user) => /Import/.test(user.name)).map((user) => user.name), ['Jon Import']);
+    await teacher.keyboard.press('Escape');
+  });
+
+  test('a PDF is read in the browser and becomes searchable', async () => {
+    const file = join(dataDir, 'handbook.pdf');
+    writeFileSync(file, makePdf('Photosynthesis happens in the chloroplast.'));
+    await teacher.locator('.rail-btn[title="Knowledge base"]').click();
+    await press(teacher, 'PDF', '.kb-mode-tabs button');
+    const input = await teacher.waitForSelector('.kb-file-zone input[type=file]');
+    await input.uploadFile(file);
+    await teacher.locator('.kb-extract-preview ::-p-text(chloroplast)').wait();
+    await press(teacher, 'Add to knowledge base');
+    await teacher.waitForFunction(() => !document.querySelector('.kb-extract-preview'));
+    await look(teacher, 'laptop-library');
+  });
+
+  test('the second sign-in step opens after single sign-on', async () => {
+    const page = await open(phone, '/#mfa=token');
+    await page.locator('input[autocomplete=one-time-code]').wait();
+  });
+
+  test('the app shell is available offline', () => {
+    const worker = readFileSync(join(repo, 'web/dist/sw.js'), 'utf8');
+    assert.match(worker, /index\.html/);
+    assert.match(worker, /assets\/index-[\w-]+\.js/);
+  });
+});

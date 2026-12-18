@@ -112,7 +112,7 @@ mfaRouter.post(
     const row = getUserById(user.id)!;
     if (!row.totp_enabled) throw new HttpError(400, 'Two-factor authentication is not enabled');
     const input = parse(disableSchema, req.body);
-    if (!verifyPassword(input.password, row.password_hash)) {
+    if (!(await verifyPassword(input.password, row.password_hash))) {
       throw new HttpError(403, 'Password is incorrect');
     }
     if (!verifyUserMfa(row, input.code)) {

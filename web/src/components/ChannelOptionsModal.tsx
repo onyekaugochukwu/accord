@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Channel, User } from '../types';
 import { api, errorMessage } from '../lib/api';
 import { useI18n } from '../i18n';
@@ -32,9 +32,52 @@ export function ChannelOptionsModal({
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const canInvite = isAdmin || (!channel.isPrivate && channel.canInvite);
+  const [access, setAccess] = useState<{ id: string; access: 'admin' | 'invited' | 'group' }[] | null>(null);
+  const showAccess = isAdmin && channel.isPrivate;
   const candidates = users.filter(
-    (user) => user.role !== 'bot' && user.id !== me.id && !channel.memberIds.includes(user.id),
+    (user) =>
+      user.role !== 'bot' &&
+      !user.disabled &&
+      user.id !== me.id &&
+      !channel.memberIds.includes(user.id) &&
+      !(showAccess && access?.some((entry) => entry.id === user.id)),
   );
+
+  const loadAccess = useCallback(async () => {
+    if (!showAccess) return;
+    try {
+      const result = await api<{ members: { id: string; access: 'admin' | 'invited' | 'group' }[] }>(
+        `/channels/${channel.id}/members`,
+      );
+      setAccess(result.members);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, [channel.id, showAccess]);
+
+  useEffect(() => {
+    void loadAccess();
+  }, [loadAccess]);
+
+  async function removeAccess(user: User) {
+    if (!window.confirm(t('channel.removeConfirm', { name: user.name, channel: channel.name }))) return;
+    setBusy('remove-member');
+    setError('');
+    try {
+      const result = await api<{ stillHasAccess: boolean }>(`/channels/${channel.id}/members/${user.id}`, {
+        method: 'DELETE',
+      });
+      await loadAccess();
+      onNotice(
+        t(result.stillHasAccess ? 'channel.stillInGroup' : 'channel.removed', { name: user.name }),
+        result.stillHasAccess ? 'warn' : 'success',
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  }
 
   async function star() {
     setBusy('star');
@@ -98,6 +141,7 @@ export function ChannelOptionsModal({
       });
       setSelected([]);
       onUpdated({});
+      await loadAccess();
       onNotice(t('channel.invited'), 'success');
     } catch (err) {
       setError(errorMessage(err));
@@ -163,6 +207,30 @@ export function ChannelOptionsModal({
             </button>
           </div>
         </div>
+
+        {showAccess && access ? (
+          <div className="rules-box">
+            <h4>{t('channel.whoHasAccess', { count: access.length })}</h4>
+            <div className="access-list">
+              {access.map((entry) => {
+                const user = users.find((candidate) => candidate.id === entry.id);
+                if (!user) return null;
+                return (
+                  <div className="access-row" key={entry.id}>
+                    <Avatar name={user.name} avatar={user.avatar} size={24} />
+                    <span>{user.name}</span>
+                    <span className="muted small">{t(`channel.access.${entry.access}`)}</span>
+                    {entry.access === 'invited' ? (
+                      <button className="btn btn-ghost btn-small" onClick={() => void removeAccess(user)} disabled={Boolean(busy)}>
+                        {t('channel.removeAccess')}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         {channel.isPrivate && !isAdmin ? (
           <p className="muted small">{t('channel.privateInviteAdminOnly')}</p>

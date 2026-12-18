@@ -174,7 +174,7 @@ export function TriageModal({
           <h3>{mode === 'active' ? 'Nothing waiting for review' : 'No failed drafts'}</h3>
           <p>
             {mode === 'active'
-              ? 'When someone tags an admin in a question channel, the AI draft will appear here and inline in the thread.'
+              ? 'When someone asks in a question channel, the AI draft will appear here and inline in the thread.'
               : 'Failed drafts are shown here so admins can still answer the question manually.'}
           </p>
         </div>

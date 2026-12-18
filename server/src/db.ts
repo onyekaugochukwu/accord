@@ -471,6 +471,8 @@ addColumn('users', 'email_verified', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('users', 'locale', "TEXT NOT NULL DEFAULT 'en'");
 addColumn('users', 'totp_secret_enc', 'TEXT');
 addColumn('users', 'totp_enabled', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'deleted_at', 'INTEGER');
 addColumn('sessions', 'id', 'TEXT');
 addColumn('sessions', 'user_agent', 'TEXT');
 addColumn('sessions', 'ip', 'TEXT');
@@ -481,6 +483,9 @@ addColumn('channels', 'is_announcements', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channels', 'is_private', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channels', 'deleted_at', 'INTEGER');
 addColumn('channel_members', 'can_invite', 'INTEGER NOT NULL DEFAULT 0');
+// Only an invitation opens a private channel. Other rows just remember what someone has read. Rows
+// from before this column existed mixed the two, so private channels start with no one invited.
+addColumn('channel_members', 'invited', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('message_attachments', 'file_id', 'TEXT');
 addColumn('kb_documents', 'file_id', 'TEXT');
 db.exec(`
@@ -512,6 +517,11 @@ addColumn('kb_documents', 'sync_interval_hours', 'INTEGER NOT NULL DEFAULT 24');
 addColumn('kb_documents', 'last_synced_at', 'INTEGER');
 addColumn('kb_documents', 'updated_at', 'INTEGER');
 db.prepare('UPDATE kb_documents SET updated_at=created_at WHERE updated_at IS NULL').run();
+
+db.prepare('UPDATE channels SET topic=? WHERE topic=?').run(
+  'Ask a question here. AI drafts are reviewed by staff before posting.',
+  'Ask a question and tag an admin. AI drafts are reviewed before posting.',
+);
 
 // Tells the search thread which vectors changed. The notes commit or roll back with the change itself.
 // The thread reads every vector when it starts, so notes from before this start are not needed.
@@ -565,6 +575,8 @@ export interface UserRow {
   role: 'admin' | 'member' | 'bot';
   can_review: number;
   totp_enabled: number;
+  must_change_password: number;
+  deleted_at: number | null;
   totp_secret_enc: string | null;
   email_verified: number;
   locale: string;
@@ -614,6 +626,7 @@ export interface WorkspaceSettings {
   locale: string;
   theme: 'light' | 'dark' | 'system';
   broadcastMentionPermission: 'admins' | 'moderators' | 'members';
+  draftWithoutTag: boolean;
 }
 
 export const defaultSettings: WorkspaceSettings = {
@@ -641,6 +654,7 @@ export const defaultSettings: WorkspaceSettings = {
   locale: 'en',
   theme: 'system',
   broadcastMentionPermission: 'admins',
+  draftWithoutTag: true,
 };
 
 const workspaceContext = new AsyncLocalStorage<WorkspaceRow>();
@@ -685,17 +699,4 @@ export function getBotUser(workspaceId: string): UserRow | undefined {
 
 export function getChannel(id: string): ChannelRow | undefined {
   return db.prepare('SELECT * FROM channels WHERE id=? AND deleted_at IS NULL').get(id) as ChannelRow | undefined;
-}
-
-export function isChannelMember(channel: ChannelRow, userId: string): boolean {
-  if (channel.type === 'channel') return true;
-  return Boolean(
-    db
-      .prepare('SELECT 1 FROM channel_members WHERE channel_id=? AND user_id=?')
-      .get(channel.id, userId),
-  );
-}
-
-export function channelCanRead(channel: ChannelRow, userId: string): boolean {
-  return Boolean(channel.workspace_id) && isChannelMember(channel, userId);
 }

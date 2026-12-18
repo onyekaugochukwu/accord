@@ -202,6 +202,33 @@ export async function sendPasswordResetEmail(options: {
   await sendSmtpMail(config, { to, subject, text, html });
 }
 
+export async function sendWelcomeEmail(options: {
+  config: SmtpConfig;
+  to: string;
+  name: string;
+  workspaceName: string;
+  url: string;
+  days: number;
+}): Promise<void> {
+  const { config, to, name, workspaceName, url, days } = options;
+  const body = `An account has been created for you. Your sign-in email is ${to}. Choose a password within ${days} days to get started. If the link has expired, ask your admin for a new one.`;
+  const safeUrl = escapeHtml(url);
+  await sendSmtpMail(config, {
+    to,
+    subject: `Welcome to ${workspaceName}`,
+    text: `Hi ${name},\n\n${body}\n\n${url}`,
+    html: `
+      <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1d1c1d">
+        <h2 style="font-size:20px;margin:0 0 12px">Welcome to ${escapeHtml(workspaceName)}</h2>
+        <p>Hi ${escapeHtml(name)},</p>
+        <p style="line-height:1.5">${escapeHtml(body)}</p>
+        <p><a href="${safeUrl}" style="display:inline-block;background:#007a5a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:700">Choose a password</a></p>
+        <p style="color:#868686;font-size:12px;word-break:break-all">${safeUrl}</p>
+      </div>
+    `,
+  });
+}
+
 export async function sendNotificationEmail(
   config: SmtpConfig,
   to: string,

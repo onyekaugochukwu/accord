@@ -99,11 +99,12 @@ export function listChannelsForUser(workspaceId: string, userId: string): Channe
   });
 }
 
-export function workspaceMembers(workspaceId: string) {
+/** Everyone in the workspace. Only admins get contact and security details. */
+export function workspaceMembers(workspaceId: string, forAdmin: boolean) {
   const rows = db
     .prepare(
       `SELECT id, name, email, avatar, role, can_review, totp_enabled, email_verified, disabled, created_at FROM users
-       WHERE workspace_id=? AND role != 'bot' ORDER BY role='admin' DESC, can_review DESC, name`,
+       WHERE workspace_id=? AND role != 'bot' AND deleted_at IS NULL ORDER BY role='admin' DESC, can_review DESC, name`,
     )
     .all(workspaceId) as unknown as {
     id: string;
@@ -117,6 +118,16 @@ export function workspaceMembers(workspaceId: string) {
     disabled: number;
     created_at: number;
   }[];
+  if (!forAdmin) {
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      avatar: row.avatar,
+      role: row.role,
+      canReview: row.role === 'admin' || Boolean(row.can_review),
+      disabled: row.disabled,
+    }));
+  }
   return rows.map((row) => ({
     ...row,
     canReview: row.role === 'admin' || Boolean(row.can_review),

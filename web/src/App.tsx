@@ -6,6 +6,7 @@ import {
   ResetPasswordScreen,
   SetupScreen,
   SuspendedScreen,
+  TemporaryPasswordScreen,
   VerifyEmailPending,
   VerifyEmailScreen,
 } from './components/Auth';
@@ -105,6 +106,18 @@ export default function App() {
         onReload={() => void load()}
         onSignedOut={() => {
           disconnectSocket();
+          setBoot(null);
+          void load();
+        }}
+      />
+    );
+  }
+
+  if (boot.user.mustChangePassword) {
+    return (
+      <TemporaryPasswordScreen
+        onDone={() => void load()}
+        onSignedOut={() => {
           setBoot(null);
           void load();
         }}

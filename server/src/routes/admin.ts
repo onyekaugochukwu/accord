@@ -11,7 +11,9 @@ import {
   type WorkspaceSettings,
 } from '../db.js';
 import { requireAdmin } from '../auth.js';
-import { hashPassword } from '../crypto.js';
+import { hashPassword, hashPasswords } from '../crypto.js';
+import { env } from '../env.js';
+import { addAccount, canSendWelcome, emailTaken, eraseAccount, sendWelcomeEmails } from '../services/accounts.js';
 import { asyncHandler, param, parse, requireAdminUser } from '../http.js';
 import {
   disconnectUserSockets,
@@ -47,7 +49,7 @@ adminRouter.use(requireAuth, requireAdmin);
 
 adminRouter.get('/users', (_req, res) => {
   const workspace = getWorkspace()!;
-  res.json({ users: workspaceMembers(workspace.id) });
+  res.json({ users: workspaceMembers(workspace.id, true), canEmail: canSendWelcome(workspace.id) });
 });
 
 const createUserSchema = z.object({
@@ -55,6 +57,7 @@ const createUserSchema = z.object({
   email: z.string().trim().email().max(160),
   password: z.string().min(8).max(200),
   role: z.enum(['admin', 'moderator', 'member']).default('member'),
+  sendWelcome: z.boolean().default(false),
 });
 
 adminRouter.post(
@@ -63,41 +66,26 @@ adminRouter.post(
     const admin = (req as AuthedRequest).user!;
     const input = parse(createUserSchema, req.body);
     const workspace = getWorkspace()!;
-    const existing = db
-      .prepare('SELECT 1 FROM users WHERE workspace_id=? AND lower(email)=lower(?)')
-      .get(workspace.id, input.email);
-    if (existing) throw new HttpError(409, 'An account with that email already exists');
+    const passwordHash = await hashPassword(input.password);
+    if (emailTaken(workspace.id, input.email)) throw new HttpError(409, 'An account with that email already exists');
+    const id = addAccount({
+      workspaceId: workspace.id,
+      email: input.email,
+      name: input.name,
+      passwordHash,
+      role: input.role,
+      locale: workspaceSettings(workspace).locale,
+      mustChangePassword: true,
+    });
+    if (input.sendWelcome && canSendWelcome(workspace.id)) {
+      void sendWelcomeEmails({
+        workspaceId: workspace.id,
+        adminId: admin.id,
+        origin: publicOrigin(req),
+        people: [{ id, name: input.name, email: input.email.toLowerCase() }],
+      });
+    }
 
-    const count = db
-      .prepare('SELECT COUNT(*) AS total FROM users WHERE workspace_id=?')
-      .get(workspace.id) as { total: number };
-    const palette = ['#e8912d,#c2410c', '#7c5cff,#4c1d95', '#36c5f0,#1d6fa3', '#2eb67d,#0f7a52', '#e01e5a,#9d1238'];
-    const id = newId();
-    const dbRole = input.role === 'admin' ? 'admin' : 'member';
-    const canReview = input.role === 'moderator' ? 1 : 0;
-    db.prepare(
-      `INSERT INTO users (id,workspace_id,email,name,password_hash,role,can_review,avatar,created_at)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
-    ).run(
-      id,
-      workspace.id,
-      input.email.toLowerCase(),
-      input.name,
-      hashPassword(input.password),
-      dbRole,
-      canReview,
-      palette[Number(count.total) % palette.length]!,
-      now(),
-    );
-    const publicChannels = db
-      .prepare("SELECT id FROM channels WHERE workspace_id=? AND type='channel'")
-      .all(workspace.id) as unknown as { id: string }[];
-    const join = db.prepare(
-      'INSERT OR IGNORE INTO channel_members (channel_id,user_id,last_read_at) VALUES (?,?,?)',
-    );
-    for (const channel of publicChannels) join.run(channel.id, id, now());
-
-    void admin;
     audit({
       workspaceId: workspace.id,
       actorId: admin.id,
@@ -107,7 +95,7 @@ adminRouter.post(
       detail: { role: input.role },
     });
     emitToWorkspace(workspace.id, 'members:update', {});
-    res.status(201).json({ user: workspaceMembers(workspace.id).find((u) => u.id === id) });
+    res.status(201).json({ user: workspaceMembers(workspace.id, true).find((u) => u.id === id) });
   }),
 );
 
@@ -120,13 +108,66 @@ const updateUserSchema = z.object({
   emailVerified: z.boolean().optional(),
 });
 
+function managedUser(workspaceId: string, id: string) {
+  const user = getUserById(id);
+  if (!user || user.workspace_id !== workspaceId || user.role === 'bot' || user.deleted_at) {
+    throw new HttpError(404, 'User not found');
+  }
+  return user;
+}
+
+function publicOrigin(req: AuthedRequest): string {
+  return (env.appOrigin || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+}
+
+adminRouter.post('/users/:id/welcome', (req, res) => {
+  const admin = (req as AuthedRequest).user!;
+  const target = managedUser(admin.workspaceId, param(req, 'id'));
+  if (target.disabled) throw new HttpError(400, 'Enable this account first');
+  if (!canSendWelcome(admin.workspaceId)) throw new HttpError(400, 'Set up email under Settings first');
+  void sendWelcomeEmails({
+    workspaceId: admin.workspaceId,
+    adminId: admin.id,
+    origin: publicOrigin(req as AuthedRequest),
+    people: [{ id: target.id, name: target.name, email: target.email }],
+  });
+  res.status(202).json({ ok: true });
+});
+
+const deleteUserSchema = z.object({
+  confirmName: z.string().max(200),
+  deleteMessages: z.boolean().default(false),
+});
+
+adminRouter.delete('/users/:id', (req, res) => {
+  const admin = (req as AuthedRequest).user!;
+  const target = managedUser(admin.workspaceId, param(req, 'id'));
+  if (target.id === admin.id) throw new HttpError(400, 'You cannot delete your own account');
+  const input = parse(deleteUserSchema, req.body);
+  if (input.confirmName.trim() !== target.name.trim()) {
+    throw new HttpError(400, 'The name does not match, so nothing was deleted');
+  }
+  eraseAccount(target.id, input.deleteMessages);
+  disconnectUserSockets(target.id);
+  audit({
+    workspaceId: admin.workspaceId,
+    actorId: admin.id,
+    action: 'user.delete',
+    targetType: 'user',
+    targetId: target.id,
+    detail: { deleteMessages: input.deleteMessages },
+  });
+  emitToWorkspace(admin.workspaceId, 'members:update', {});
+  res.json({ ok: true });
+});
+
 adminRouter.patch(
   '/users/:id',
   asyncHandler(async (req, res) => {
     const admin = (req as AuthedRequest).user!;
-    const target = getUserById(param(req, 'id'));
-    if (!target || target.role === 'bot') throw new HttpError(404, 'User not found');
+    const target = managedUser(admin.workspaceId, param(req, 'id'));
     const input = parse(updateUserSchema, req.body);
+    const passwordHash = input.newPassword ? await hashPassword(input.newPassword) : '';
 
     const removingAdmin =
       target.role === 'admin' &&
@@ -161,11 +202,14 @@ adminRouter.patch(
       if (input.disabled) db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id);
     }
     if (input.newPassword) {
-      db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(
-        hashPassword(input.newPassword),
+      // Someone else chose this password, so its owner replaces it at the next sign-in.
+      db.prepare('UPDATE users SET password_hash=?, must_change_password=? WHERE id=?').run(
+        passwordHash,
+        target.id === admin.id ? 0 : 1,
         target.id,
       );
       db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id);
+      disconnectUserSockets(target.id);
     }
     if (input.resetMfa) {
       resetMfa(target.id);
@@ -193,16 +237,17 @@ adminRouter.patch(
       detail: { role: input.role, disabled: input.disabled, passwordReset: Boolean(input.newPassword) },
     });
     emitToWorkspace(target.workspace_id, 'members:update', {});
-    res.json({ user: workspaceMembers(target.workspace_id).find((u) => u.id === target.id) });
+    res.json({ user: workspaceMembers(target.workspace_id, true).find((u) => u.id === target.id) });
   }),
 );
 
-adminRouter.post('/users/import', (req, res) => {
+adminRouter.post('/users/import', asyncHandler(async (req, res) => {
   const workspace = getWorkspace()!;
   const admin = (req as AuthedRequest).user!;
   const schema = z.object({
     csv: z.string().min(1).max(500_000),
     defaultRole: z.enum(['admin', 'moderator', 'member']).default('member'),
+    sendWelcome: z.boolean().default(false),
   });
   const input = parse(schema, req.body);
   const lines = input.csv.replace(/\r\n/g, '\n').split('\n').filter((line) => line.trim());
@@ -240,14 +285,14 @@ adminRouter.post('/users/import', (req, res) => {
     : { name: 0, email: 1, role: 2, groups: 3 };
   const dataLines = hasHeader ? lines.slice(1) : lines;
 
-  const created: { name: string; email: string; role: string; password: string; groups: string[] }[] = [];
   const errors: { line: number; error: string }[] = [];
-  const palette = ['#e8912d,#c2410c', '#7c5cff,#4c1d95', '#36c5f0,#1d6fa3', '#2eb67d,#0f7a52', '#e01e5a,#9d1238'];
-  const channelRows = db
-    .prepare("SELECT id FROM channels WHERE workspace_id=? AND type='channel'")
-    .all(workspace.id) as unknown as { id: string }[];
+  const warnings: { line: number; error: string }[] = [];
+  const people: { name: string; email: string; role: 'admin' | 'moderator' | 'member'; password: string; groups: { id: string; name: string }[] }[] = [];
+  const seen = new Set<string>();
+  const findGroup = db.prepare('SELECT id, name FROM groups WHERE workspace_id=? AND lower(name)=lower(?)');
 
   dataLines.forEach((line, index) => {
+    const lineNumber = index + (hasHeader ? 2 : 1);
     const cells = parseCsvLine(line);
     const name = (cells[columns.name] ?? '').trim();
     const email = (cells[columns.email] ?? '').trim().toLowerCase();
@@ -257,46 +302,60 @@ adminRouter.post('/users/import', (req, res) => {
       : input.defaultRole;
     const groupNames = (columns.groups >= 0 ? cells[columns.groups] : '')?.split(';').map((value) => value.trim()).filter(Boolean) ?? [];
     if (!name || !email || !z.string().email().safeParse(email).success) {
-      errors.push({ line: index + (hasHeader ? 2 : 1), error: 'Name and a valid email are required' });
+      errors.push({ line: lineNumber, error: 'Name and a valid email are required' });
       return;
     }
-    if (db.prepare('SELECT 1 FROM users WHERE workspace_id=? AND lower(email)=?').get(workspace.id, email)) {
-      errors.push({ line: index + (hasHeader ? 2 : 1), error: 'Email already exists' });
+    if (seen.has(email) || emailTaken(workspace.id, email)) {
+      errors.push({ line: lineNumber, error: 'Email already exists' });
       return;
     }
-    const id = newId();
-    const password = randomBytes(9).toString('base64url');
-    const dbRole = role === 'admin' ? 'admin' : 'member';
-    const canReview = role === 'moderator' ? 1 : 0;
-    db.prepare(
-      `INSERT INTO users (id,workspace_id,email,name,password_hash,role,can_review,avatar,created_at)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
-    ).run(
-      id,
-      workspace.id,
-      email,
-      name.slice(0, 80),
-      hashPassword(password),
-      dbRole,
-      canReview,
-      palette[created.length % palette.length]!,
-      now(),
-    );
-    for (const channel of channelRows) {
-      db.prepare('INSERT OR IGNORE INTO channel_members (channel_id,user_id,last_read_at) VALUES (?,?,0)').run(channel.id, id);
-    }
-    const appliedGroups: string[] = [];
+    seen.add(email);
+    const groups: { id: string; name: string }[] = [];
     for (const groupName of groupNames) {
-      const group = db
-        .prepare('SELECT id FROM groups WHERE workspace_id=? AND lower(name)=lower(?)')
-        .get(workspace.id, groupName) as { id: string } | undefined;
-      if (group) {
-        db.prepare('INSERT OR IGNORE INTO group_members (group_id,user_id) VALUES (?,?)').run(group.id, id);
-        appliedGroups.push(groupName);
-      }
+      const group = findGroup.get(workspace.id, groupName) as { id: string; name: string } | undefined;
+      if (group) groups.push(group);
+      else warnings.push({ line: lineNumber, error: `${name} was not added to "${groupName}": there is no such group` });
     }
-    created.push({ name, email, role, password, groups: appliedGroups });
+    people.push({ name, email, role, password: randomBytes(9).toString('base64url'), groups });
   });
+
+  const hashes = await hashPasswords(people.map((person) => person.password));
+  const locale = workspaceSettings(workspace).locale;
+  const addToGroup = db.prepare('INSERT OR IGNORE INTO group_members (group_id,user_id) VALUES (?,?)');
+  const added: ((typeof people)[number] & { id: string })[] = [];
+  db.exec('BEGIN');
+  try {
+    people.forEach((person, index) => {
+      // Someone may have signed up with this address while the passwords were hashed.
+      if (emailTaken(workspace.id, person.email)) return;
+      const id = addAccount({
+        workspaceId: workspace.id,
+        email: person.email,
+        name: person.name,
+        passwordHash: hashes[index]!,
+        role: person.role,
+        locale,
+        mustChangePassword: true,
+      });
+      for (const group of person.groups) addToGroup.run(group.id, id);
+      added.push({ ...person, id });
+    });
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  const created = added.map(({ name, email, role, password, groups }) => ({
+    name,
+    email,
+    role,
+    password,
+    groups: groups.map((group) => group.name),
+  }));
+  const emailing = input.sendWelcome && canSendWelcome(workspace.id);
+  if (emailing) {
+    void sendWelcomeEmails({ workspaceId: workspace.id, adminId: admin.id, origin: publicOrigin(req), people: added });
+  }
 
   audit({
     workspaceId: workspace.id,
@@ -307,8 +366,8 @@ adminRouter.post('/users/import', (req, res) => {
     detail: { created: created.length, errors: errors.length },
   });
   emitToWorkspace(workspace.id, 'members:update', {});
-  res.json({ created, errors });
-});
+  res.json({ created, errors, warnings, emailing });
+}));
 
 adminRouter.get('/workspace', (_req, res) => {
   const workspace = getWorkspace()!;
@@ -366,6 +425,7 @@ const settingsPatchSchema = z
     locale: z.enum(['en', 'es', 'fr', 'ar']).optional(),
     theme: z.enum(['light', 'dark', 'system']).optional(),
     broadcastMentionPermission: z.enum(['admins', 'moderators', 'members']).optional(),
+    draftWithoutTag: z.boolean().optional(),
     systemPromptExtra: z.string().max(2000).optional(),
     inviteExpiresAt: z.number().int().nullable().optional(),
     allowedEmailDomains: z
@@ -893,7 +953,7 @@ const providerSchema = z.object({
   baseUrl: z.string().max(500).default(''),
   model: z.string().max(200).default(''),
   apiKey: z.string().max(500).optional(),
-  extra: z.record(z.unknown()).optional(),
+  extra: z.record(z.string(), z.unknown()).optional(),
 });
 
 adminRouter.put(
@@ -936,7 +996,7 @@ const testSchema = z.object({
   baseUrl: z.string().optional(),
   model: z.string().optional(),
   apiKey: z.string().optional(),
-  extra: z.record(z.unknown()).optional(),
+  extra: z.record(z.string(), z.unknown()).optional(),
 });
 
 adminRouter.post(

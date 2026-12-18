@@ -103,10 +103,14 @@ recoveryRouter.post(
       throw new HttpError(400, 'This reset link is invalid or has expired');
     }
 
+    const passwordHash = await hashPassword(input.password);
     db.exec('BEGIN');
     try {
-      db.prepare('UPDATE users SET password_hash=? WHERE lower(email)=lower(?)').run(
-        hashPassword(input.password),
+      // Opening the emailed link also proves that the address is theirs.
+      db.prepare(
+        'UPDATE users SET password_hash=?, must_change_password=0, email_verified=1 WHERE lower(email)=lower(?)',
+      ).run(
+        passwordHash,
         row.email,
       );
       db.prepare('UPDATE password_resets SET used_at=? WHERE id=?').run(now(), row.id);

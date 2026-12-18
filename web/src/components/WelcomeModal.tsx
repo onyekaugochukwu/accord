@@ -1,0 +1,75 @@
+import { useI18n } from '../i18n';
+import { Icon } from './Icon';
+import { Modal } from './Modal';
+
+const NEW_FOR_MS = 14 * 24 * 60 * 60_000;
+const key = (userId: string) => `accord.welcomed.${userId}`;
+
+export function shouldWelcome(user: { id: string; createdAt?: number }): boolean {
+  if (!user.createdAt || Date.now() - user.createdAt > NEW_FOR_MS) return false;
+  try {
+    return !localStorage.getItem(key(user.id));
+  } catch {
+    return false;
+  }
+}
+
+export function markWelcomed(userId: string): void {
+  try {
+    localStorage.setItem(key(userId), '1');
+  } catch {
+    // Without storage the welcome is simply skipped next time.
+  }
+}
+
+export function WelcomeModal({
+  workspaceName,
+  questionChannel,
+  onAsk,
+  onClose,
+}: {
+  workspaceName: string;
+  questionChannel: string | null;
+  onAsk: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const steps = [
+    ...(questionChannel
+      ? [
+          { icon: 'hash', text: t('welcome.ask', { channel: questionChannel }) },
+          { icon: 'check', text: t('welcome.reviewed') },
+        ]
+      : []),
+    { icon: 'book', text: t('welcome.library') },
+    { icon: 'bell', text: t('welcome.notifications') },
+  ];
+  return (
+    <Modal
+      title={t('welcome.title', { workspace: workspaceName })}
+      onClose={onClose}
+      size="sm"
+      footer={
+        <>
+          <button className="btn btn-ghost" onClick={onClose}>
+            {t('welcome.later')}
+          </button>
+          {questionChannel ? (
+            <button className="btn btn-primary" onClick={onAsk}>
+              {t('welcome.askNow')}
+            </button>
+          ) : null}
+        </>
+      }
+    >
+      <ul className="welcome-steps">
+        {steps.map((step) => (
+          <li key={step.icon}>
+            <Icon name={step.icon} size={18} />
+            <span>{step.text}</span>
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}

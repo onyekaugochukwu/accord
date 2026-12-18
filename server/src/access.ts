@@ -35,7 +35,7 @@ export function canAccessChannel(channel: ChannelRow, userId: string): boolean {
   if (!channel.is_private) return true;
   if (
     db
-      .prepare('SELECT 1 FROM channel_members WHERE channel_id=? AND user_id=?')
+      .prepare('SELECT 1 FROM channel_members WHERE channel_id=? AND user_id=? AND invited=1')
       .get(channel.id, userId)
   ) {
     return true;
@@ -86,7 +86,7 @@ export function channelMemberIds(channel: ChannelRow): string[] {
   const direct = db
     .prepare(
       `SELECT cm.user_id FROM channel_members cm
-       WHERE cm.channel_id=?
+       WHERE cm.channel_id=? AND cm.invited=1
          AND NOT EXISTS (SELECT 1 FROM channel_prefs p
            WHERE p.channel_id=cm.channel_id AND p.user_id=cm.user_id AND p.left_at IS NOT NULL)`,
     )

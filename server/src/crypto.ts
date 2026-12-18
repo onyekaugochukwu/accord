@@ -1,4 +1,5 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import { env } from './env.js';
 
 const key = createHash('sha256').update(env.secret).digest();
@@ -33,18 +34,31 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function hashPassword(password: string): string {
+// Hashing is slow on purpose. The asynchronous version runs off the main thread, so a class signing
+// in or a large import does not hold up everyone else.
+const derive = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
+
+/** Hashes many passwords two at a time, which leaves threads free for other work. */
+export async function hashPasswords(passwords: string[]): Promise<string[]> {
+  const hashes: string[] = [];
+  for (let i = 0; i < passwords.length; i += 2) {
+    hashes.push(...(await Promise.all(passwords.slice(i, i + 2).map(hashPassword))));
+  }
+  return hashes;
+}
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const hash = scryptSync(password, salt, 64);
+  const hash = await derive(password, salt, 64);
   return `scrypt.${salt.toString('base64url')}.${hash.toString('base64url')}`;
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [scheme, saltB64, hashB64] = stored.split('.');
   if (scheme !== 'scrypt' || !saltB64 || !hashB64) return false;
   const salt = Buffer.from(saltB64, 'base64url');
   const expected = Buffer.from(hashB64, 'base64url');
-  const actual = scryptSync(password, salt, expected.length);
+  const actual = await derive(password, salt, expected.length);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 

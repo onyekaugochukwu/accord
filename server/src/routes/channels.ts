@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AuthedRequest } from '../auth.js';
 import { requireAuth } from '../auth.js';
-import { db, getChannel } from '../db.js';
+import { canAccessChannel, channelMemberIds } from '../access.js';
+import { db, getChannel, getUserById } from '../db.js';
 import { asyncHandler, channelFor, param, parse, requireAdminUser } from '../http.js';
 import {
   emitToChannel,
@@ -188,6 +189,10 @@ channelRouter.patch(
       );
     }
     if (input.isPrivate !== undefined) {
+      // Invitations to a public channel gave no special access, so they must not open it once private.
+      if (input.isPrivate && !channel.is_private) {
+        db.prepare('UPDATE channel_members SET invited=0 WHERE channel_id=?').run(channel.id);
+      }
       db.prepare('UPDATE channels SET is_private=? WHERE id=?').run(
         input.isPrivate ? 1 : 0,
         channel.id,
@@ -342,17 +347,69 @@ channelRouter.post(
       .all(channel.workspace_id, ...ids) as { id: string }[];
     if (valid.length !== ids.length) throw new HttpError(400, 'One or more members were not found');
     const bind = db.prepare(
-      `INSERT INTO channel_members (channel_id,user_id,last_read_at,can_invite) VALUES (?,?,?,0)
-       ON CONFLICT(channel_id,user_id) DO NOTHING`,
+      `INSERT INTO channel_members (channel_id,user_id,last_read_at,can_invite,invited) VALUES (?,?,?,0,1)
+       ON CONFLICT(channel_id,user_id) DO UPDATE SET invited=1`,
     );
     for (const id of ids) {
       bind.run(channel.id, id, now());
       upsertPref(channel.id, id, { leftAt: null });
     }
+    audit({
+      workspaceId: channel.workspace_id,
+      actorId: req2.user!.id,
+      action: 'channel.invite',
+      targetType: 'channel',
+      targetId: channel.id,
+      detail: { userIds: ids },
+    });
     joinUsersToChannel(channel.id, ids);
     for (const id of ids) emitToUser(id, 'channels:update', {});
     emitToChannel(channel.id, 'channel:members', { channelId: channel.id });
     res.json({ ok: true, added: ids.length });
+  }),
+);
+
+channelRouter.get(
+  '/channels/:id/members',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    requireAdminUser(req);
+    const channel = channelFor(req, param(req, 'id'));
+    const invited = new Set(
+      (db.prepare('SELECT user_id FROM channel_members WHERE channel_id=? AND invited=1').all(channel.id) as {
+        user_id: string;
+      }[]).map((row) => row.user_id),
+    );
+    const members = channelMemberIds(channel).map((id) => ({
+      id,
+      access: getUserById(id)?.role === 'admin' ? 'admin' : invited.has(id) ? 'invited' : 'group',
+    }));
+    res.json({ members });
+  }),
+);
+
+channelRouter.delete(
+  '/channels/:id/members/:userId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    requireAdminUser(req);
+    const channel = channelFor(req, param(req, 'id'));
+    const userId = param(req, 'userId');
+    if (channel.type !== 'channel' || !channel.is_private) {
+      throw new HttpError(400, 'Everyone can read a public channel');
+    }
+    db.prepare('UPDATE channel_members SET invited=0 WHERE channel_id=? AND user_id=?').run(channel.id, userId);
+    syncChannelRooms(channel.id);
+    audit({
+      workspaceId: channel.workspace_id,
+      actorId: req.user!.id,
+      action: 'channel.member_remove',
+      targetType: 'channel',
+      targetId: channel.id,
+      detail: { userId },
+    });
+    emitToUser(userId, 'channels:update', {});
+    res.json({ ok: true, stillHasAccess: canAccessChannel(channel, userId) });
   }),
 );
 

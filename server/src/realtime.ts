@@ -22,7 +22,7 @@ export function initRealtime(httpServer: HttpServer): Server {
   io.use((socket, next) => {
     const token = parseCookies(socket.handshake.headers.cookie)[SESSION_COOKIE];
     const user = userFromToken(token);
-    if (!user) return next(new Error('unauthorized'));
+    if (!user || !user.emailVerified || user.mustChangePassword) return next(new Error('unauthorized'));
     const workspace = getWorkspaceById(user.workspaceId);
     if (!workspace) return next(new Error('unauthorized'));
     if (workspace.disabled_at) return next(new Error('workspace_disabled'));
@@ -57,15 +57,9 @@ export function initRealtime(httpServer: HttpServer): Server {
       if (now() - last < 1200) return;
       typingLast.set(channelId, now());
       const channel = db
-        .prepare('SELECT id, type FROM channels WHERE id=? AND workspace_id=?')
-        .get(channelId, workspaceId) as { id: string; type: string } | undefined;
-      if (!channel) return;
-      if (channel.type === 'dm') {
-        const member = db
-          .prepare('SELECT 1 FROM channel_members WHERE channel_id=? AND user_id=?')
-          .get(channelId, user.id);
-        if (!member) return;
-      }
+        .prepare('SELECT * FROM channels WHERE id=? AND workspace_id=? AND deleted_at IS NULL')
+        .get(channelId, workspaceId) as import('./db.js').ChannelRow | undefined;
+      if (!channel || !canAccessChannel(channel, user.id)) return;
       socket.to(`ch:${channelId}`).emit('typing', {
         channelId,
         userId: user.id,

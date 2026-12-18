@@ -1,3 +1,4 @@
+import { mentionAfterAt } from './mentions';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { User } from '../types';
 
@@ -90,21 +91,8 @@ export function formatTimestamp(seconds?: number): string {
     : `${m}:${String(s).padStart(2, '0')}`;
 }
 
-interface MentionTarget {
-  id: string;
-  name: string;
-}
-
-function findByName(users: MentionTarget[], raw: string): MentionTarget | undefined {
-  const name = raw.toLowerCase();
-  return (
-    users.find((user) => user.name.toLowerCase() === name) ||
-    users.find((user) => user.name.split(/\s+/)[0]?.toLowerCase() === name)
-  );
-}
-
 const TOKEN = /<@([a-zA-Z0-9-]+)>/g;
-const PLAIN_MENTION = /(^|[\s(])@([\p{L}\p{N}_.-]+)/gu;
+const AT = /(^|[\s(])@/g;
 const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+|\[[SWR]\d+\])/g;
 
 export function renderInline(text: string, users: User[], keyPrefix = 'i'): ReactNode[] {
@@ -115,19 +103,18 @@ export function renderInline(text: string, users: User[], keyPrefix = 'i'): Reac
   const pushText = (value: string) => {
     if (!value) return;
     let last = 0;
-    for (const match of value.matchAll(PLAIN_MENTION)) {
-      const start = match.index ?? 0;
-      const prefix = match[1] ?? '';
-      const rawName = (match[2] ?? '').replace(/[.-]+$/, '');
-      const user = findByName(users, rawName);
-      if (!user) continue;
-      if (start > last) nodes.push(value.slice(last, start + prefix.length));
+    for (const match of value.matchAll(AT)) {
+      const at = match.index + match[0].length;
+      const mention = at > last || last === 0 ? mentionAfterAt(value.slice(at), users) : null;
+      if (!mention) continue;
+      if (at - 1 > last) nodes.push(value.slice(last, at - 1));
+      const end = at + mention.length;
       nodes.push(
-        <span className="mention" key={`${keyPrefix}-m-${index++}`} title={user.name}>
-          @{match[2]}
+        <span className="mention" key={`${keyPrefix}-m-${index++}`} title={mention.people.map((person) => person.name).join(', ')}>
+          @{value.slice(at, end)}
         </span>,
       );
-      last = start + (match[0]?.length ?? 0);
+      last = end;
     }
     if (last < value.length) nodes.push(value.slice(last));
   };

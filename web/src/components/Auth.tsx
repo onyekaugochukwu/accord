@@ -86,11 +86,16 @@ export function SetupScreen({ onDone }: { onDone: (boot: Bootstrap) => void }) {
   );
 }
 
+/** Reads a join link (/join#code=…) or the two-factor step after single sign-on (/#mfa=…). */
+function linkParam(name: 'code' | 'mfa'): string {
+  return new URLSearchParams(window.location.hash.slice(1)).get(name) ?? '';
+}
+
 export function LoginScreen({
   workspaceName,
   workspaceDisabled = false,
   passwordResetEnabled = false,
-  onDone,
+  onDone: finish,
 }: {
   workspaceName?: string;
   workspaceDisabled?: boolean;
@@ -98,16 +103,16 @@ export function LoginScreen({
   onDone: (boot: Bootstrap) => void;
 }) {
   const { locale, t } = useI18n();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(() => (linkParam('code') ? 'register' : 'login'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [inviteCode, setInviteCode] = useState(() => linkParam('code').toUpperCase());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
-  const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<string | null>(() => linkParam('mfa') || null);
   const [mfaCode, setMfaCode] = useState('');
   const [mfaBusy, setMfaBusy] = useState(false);
   const [ssoEnabled, setSsoEnabled] = useState(false);
@@ -123,6 +128,11 @@ export function LoginScreen({
       })
       .catch(() => undefined);
   }, []);
+
+  function onDone(boot: Bootstrap) {
+    window.history.replaceState(null, '', '/');
+    finish(boot);
+  }
 
   async function verifyMfa(event: React.FormEvent) {
     event.preventDefault();
@@ -350,7 +360,7 @@ export function LoginScreen({
                 <>
                   <label className="field">
                     <span>{t('auth.name')}</span>
-                    <input value={name} onChange={(event) => setName(event.target.value)} required />
+                    <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" autoFocus required />
                   </label>
                   <label className="field">
                     <span>{t('auth.inviteCode')}</span>
@@ -369,7 +379,8 @@ export function LoginScreen({
                   type="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  autoFocus
+                  autoComplete="email"
+                  autoFocus={mode === 'login'}
                   required
                 />
               </label>
@@ -381,6 +392,7 @@ export function LoginScreen({
                   onChange={(event) => setPassword(event.target.value)}
                   required
                   minLength={mode === 'register' ? 8 : 1}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 />
               </label>
               {mode === 'login' && passwordResetEnabled ? (
@@ -620,6 +632,63 @@ export function VerifyEmailScreen({ token }: { token: string | null }) {
             </>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function TemporaryPasswordScreen({ onDone, onSignedOut }: { onDone: () => void; onSignedOut: () => void }) {
+  const { t } = useI18n();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (password !== confirm) {
+      setError(t('temporary.mismatch'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await api('/auth/temporary-password', { body: { password } });
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-page auth-page-simple">
+      <div className="auth-panel auth-panel-center">
+        <AuthLogo />
+        <AuthLanguage />
+        <form className="auth-card" onSubmit={submit}>
+          <h2>{t('temporary.title')}</h2>
+          <p className="muted">{t('temporary.body')}</p>
+          <label className="field">
+            <span>{t('auth.newPassword')}</span>
+            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} autoComplete="new-password" autoFocus required />
+          </label>
+          <label className="field">
+            <span>{t('temporary.confirm')}</span>
+            <input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} minLength={8} autoComplete="new-password" required />
+          </label>
+          {error ? <div className="form-error">{error}</div> : null}
+          <button className="btn btn-primary btn-block" disabled={busy}>
+            {busy ? t('auth.pleaseWait') : t('temporary.save')}
+          </button>
+          <button
+            type="button"
+            className="auth-back"
+            onClick={() => void api('/logout', { method: 'POST' }).catch(() => undefined).then(onSignedOut)}
+          >
+            {t('nav.logout')}
+          </button>
+        </form>
       </div>
     </div>
   );

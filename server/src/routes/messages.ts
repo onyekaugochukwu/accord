@@ -177,7 +177,7 @@ messageRouter.post(
 );
 
 const attachmentSchema = z.object({
-  fileId: z.string({ required_error: 'Reload Accord to attach files.' }).uuid(),
+  fileId: z.string('Reload Accord to attach files.').uuid(),
 });
 
 const createMessageSchema = z.object({
@@ -321,12 +321,14 @@ messageRouter.post(
 
     if (body && !input.threadParentId && channel.is_questions) {
       const adminIds = resolveAdminMentions(body, req2.user!.workspaceId);
-      if (adminIds.length) {
-        const workspace = getWorkspace();
-        if (workspace) {
+      const workspace = getWorkspace();
+      if (workspace) {
+        const settings = workspaceSettings(workspace);
+        // Staff posting in a question channel are usually informing, not asking.
+        if (adminIds.length || (settings.draftWithoutTag && !req2.user!.canReview)) {
           maybeTriggerDraft({
             workspace,
-            settings: workspaceSettings(workspace),
+            settings,
             channel,
             messageId: message.id,
             authorId: req2.user!.id,

@@ -30,6 +30,7 @@ import { NotificationsModal } from './NotificationsModal';
 import { PinsModal } from './PinsModal';
 import { ScheduleAnnouncementModal } from './ScheduleAnnouncementModal';
 import { EventsModal } from './EventsModal';
+import { markWelcomed, shouldWelcome, WelcomeModal } from './WelcomeModal';
 
 const DEFAULT_SETTINGS: WorkspaceSettings = {
   attribution: 'admin',
@@ -55,6 +56,7 @@ const DEFAULT_SETTINGS: WorkspaceSettings = {
   promptVersion: 1,
   theme: 'system',
   broadcastMentionPermission: 'admins',
+  draftWithoutTag: true,
 };
 
 interface InstallPromptEvent extends Event {
@@ -77,7 +79,13 @@ type ModalState =
   | { type: 'new-dm' }
   | { type: 'channel-settings' }
   | { type: 'channel-options' }
-  | { type: 'browse' };
+  | { type: 'browse' }
+  | { type: 'welcome' };
+
+/** Where to land without a link to somewhere else. */
+function homeChannel(channels: Channel[]): string | null {
+  return (channels.find((channel) => channel.type === 'channel' && channel.name === 'general') ?? channels[0])?.id ?? null;
+}
 
 function dedupeAppend(current: Message[], message: Message): Message[] {
   if (current.some((item) => item.id === message.id)) return current;
@@ -139,7 +147,7 @@ export function Workspace({
 
   const [activeChannelId, setActiveChannelId] = useState<string | null>(() => {
     const ids = new Set((boot.channels ?? []).map((channel) => channel.id));
-    return initial.channel && ids.has(initial.channel) ? initial.channel : (boot.channels?.[0]?.id ?? null);
+    return initial.channel && ids.has(initial.channel) ? initial.channel : homeChannel(boot.channels ?? []);
   });
   const [threadId, setThreadId] = useState<string | null>(initial.thread);
 
@@ -152,7 +160,7 @@ export function Workspace({
   const [toasts, setToasts] = useState<EphemeralNotice[]>([]);
   const [notices, setNotices] = useState<EphemeralNotice[]>([]);
   const [triageCount, setTriageCount] = useState(0);
-  const [modal, setModal] = useState<ModalState>(null);
+  const [modal, setModal] = useState<ModalState>(() => (!isAdmin && shouldWelcome(me) ? { type: 'welcome' } : null));
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [notifications, setNotifications] = useState<import('../types').AppNotification[]>([]);
@@ -264,7 +272,7 @@ export function Workspace({
       setChannels(result.channels);
       setActiveChannelId((current) => {
         if (current && result.channels.some((channel) => channel.id === current)) return current;
-        return result.channels[0]?.id ?? null;
+        return homeChannel(result.channels);
       });
     } catch {
     }
@@ -281,8 +289,12 @@ export function Workspace({
   const refreshTriage = useCallback(async () => {
     if (!canReview) return;
     try {
-      const result = await api<{ drafts: Draft[] }>('/admin/drafts?status=active');
-      setTriageCount(result.drafts.length);
+      // Questions the AI failed on are waiting for staff too.
+      const [active, failed] = await Promise.all([
+        api<{ drafts: Draft[] }>('/admin/drafts?status=active'),
+        api<{ drafts: Draft[] }>('/admin/drafts?status=failed'),
+      ]);
+      setTriageCount(active.drafts.length + failed.drafts.length);
     } catch {
     }
   }, [canReview]);
@@ -791,6 +803,12 @@ export function Workspace({
     };
   }, [activeChannelId, threadId, showToast]);
 
+  const questionChannel = channels.find((channel) => channel.isQuestions) ?? null;
+  const closeWelcome = useCallback(() => {
+    markWelcomed(me.id);
+    setModal(null);
+  }, [me.id]);
+
   function selectChannel(channelId: string, openThreadId: string | null = null) {
     setActiveChannelId(channelId);
     setThreadId(openThreadId);
@@ -1268,6 +1286,19 @@ export function Workspace({
             setActiveChannelId(channelId);
             void refreshChannels();
           }}
+        />
+      ) : null}
+
+      {modal?.type === 'welcome' ? (
+        <WelcomeModal
+          workspaceName={workspace.name}
+          questionChannel={questionChannel?.name ?? null}
+          onAsk={() => {
+            markWelcomed(me.id);
+            setModal(null);
+            if (questionChannel) selectChannel(questionChannel.id);
+          }}
+          onClose={closeWelcome}
         />
       ) : null}
 

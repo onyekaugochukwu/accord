@@ -117,8 +117,8 @@ export function Composer({
   }
 
   function chooseMention(user: User) {
-    const firstName = user.name.split(/\s+/)[0] ?? user.name;
-    insertAtCaret(`@${firstName} `, true);
+    // The full name, because first names are often shared.
+    insertAtCaret(`@${user.name} `, true);
     setMentionOpen(false);
   }
 
@@ -244,7 +244,7 @@ export function Composer({
                   chooseMention(user);
                 }}
               >
-                <span className="mention-option-name">@{user.name.split(/\s+/)[0]}</span>
+                <span className="mention-option-name">@{user.name}</span>
                 <span className="mention-option-role">{user.role === 'admin' ? 'admin' : 'member'}</span>
               </button>
             ))}

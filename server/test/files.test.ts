@@ -41,7 +41,7 @@ for (const [id, name, isPrivate] of [[open, 'general', 0], [secret, 'private', 1
      VALUES (?,?,?,'channel','','[]',?,?)`,
   ).run(id, ws, name, isPrivate, now());
 }
-db.prepare('INSERT INTO channel_members (channel_id,user_id,last_read_at) VALUES (?,?,0)').run(secret, 'ada');
+db.prepare('INSERT INTO channel_members (channel_id,user_id,last_read_at,invited) VALUES (?,?,0,1)').run(secret, 'ada');
 
 const app = express();
 app.use(express.json());

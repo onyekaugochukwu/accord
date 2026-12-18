@@ -1,7 +1,7 @@
 import { db, getBotUser, getChannel, getWorkspace, saveWorkspaceSettings, workspaceSettings, type ChannelRow, type WorkspaceRow, type WorkspaceSettings } from '../db.js';
 import { checkAiAllowance, recordUsage, tokensUsedToday } from '../limits.js';
 import { emitNotice, emitToAdmins, emitToUser } from '../realtime.js';
-import { notifyAnswerPublished, notifyDraftReady } from '../notifications.js';
+import { createNotification, notifyAnswerPublished, notifyDraftReady } from '../notifications.js';
 import { audit } from '../audit.js';
 import { reviewersForChannel } from '../access.js';
 import { hybridSearch, citationLabel, type RetrievalChunk } from '../search.js';
@@ -145,7 +145,26 @@ function failDraft(id: string, message: string): void {
   );
   const updated = getDraft(id)!;
   emitDraft(updated);
+
+  // Once an hour is enough: an outage would otherwise send one notification per question.
+  const channel = getChannel(draft.channel_id);
+  if (!channel || now() - (lastFailureNotice.get(draft.workspace_id) ?? 0) < 60 * 60_000) return;
+  lastFailureNotice.set(draft.workspace_id, now());
+  for (const userId of reviewersForChannel(draft.workspace_id, channel)) {
+    createNotification({
+      workspaceId: draft.workspace_id,
+      userId,
+      kind: 'ai_draft',
+      title: `The AI could not draft an answer in #${channel.name}`,
+      body: `${snippet(message, 160)} See AI triage → Failed.`,
+      channelId: channel.id,
+      messageId: draft.question_message_id,
+      threadId: draft.question_message_id,
+    });
+  }
 }
+
+const lastFailureNotice = new Map<string, number>();
 
 export function maybeTriggerDraft(options: {
   workspace: WorkspaceRow;
@@ -158,7 +177,8 @@ export function maybeTriggerDraft(options: {
 }): void {
   const { workspace, settings, channel, messageId, authorId, body, mentionedAdminIds } = options;
   if (!channel.is_questions) return;
-  if (!mentionedAdminIds.length) return;
+  // With no AI set up, only a question that tags an admin records a failed draft.
+  if (!mentionedAdminIds.length && !getProviderConfig(workspace.id, 'chat')?.model) return;
 
   const allowance = checkAiAllowance(workspace, settings, authorId, body);
   if (!allowance.allowed) {
@@ -768,19 +788,15 @@ export function releaseDraft(draftId: string, adminId: string): DraftRow {
 }
 
 export function listDrafts(workspaceId: string, mode: 'active' | 'failed' = 'active') {
-  const workspace = getWorkspace();
-  const settings = workspace ? workspaceSettings(workspace) : null;
-  const statuses =
-    mode === 'failed' ? "('failed')" : "('drafting','ready','claimed')";
+  const condition =
+    mode === 'failed'
+      ? `status='failed' AND question_message_id IN (
+           SELECT id FROM messages WHERE deleted_at IS NULL AND COALESCE(question_state,'open')='open')
+         ORDER BY created_at DESC`
+      : "status IN ('drafting','ready','claimed') ORDER BY created_at ASC";
   const rows = db
-    .prepare(
-      `SELECT * FROM ai_drafts WHERE workspace_id=? AND status IN ${statuses}
-       ORDER BY created_at ASC LIMIT 100`,
-    )
+    .prepare(`SELECT * FROM ai_drafts WHERE workspace_id=? AND ${condition} LIMIT 100`)
     .all(workspaceId) as unknown as DraftRow[];
-  const active = settings
-    ? rows.filter((row) => effectiveDraftStatus(row, settings) !== 'failed')
-    : rows;
-  return active.map((row) => serializeDraft(row));
+  return rows.map((row) => serializeDraft(row));
 }
 

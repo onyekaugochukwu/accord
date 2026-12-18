@@ -26,6 +26,7 @@ import {
   type UserRow,
 } from '../db.js';
 import { hashPassword, hashToken, verifyPassword } from '../crypto.js';
+import { addAccount, emailTaken } from '../services/accounts.js';
 import { asyncHandler, parse } from '../http.js';
 import { HttpError, newId, now, safeJson } from '../util.js';
 import { canUseBroadcastMentions } from '../access.js';
@@ -37,21 +38,6 @@ import { getSmtpConfig } from '../email.js';
 import { isPasswordResetConfigured } from '../email.js';
 
 export const metaRouter = Router();
-
-const AVATARS = [
-  '#e8912d,#c2410c',
-  '#7c5cff,#4c1d95',
-  '#36c5f0,#1d6fa3',
-  '#2eb67d,#0f7a52',
-  '#e01e5a,#9d1238',
-  '#f2ab27,#b45309',
-  '#8b5cf6,#6d28d9',
-  '#14b8a6,#0f766e',
-];
-
-function avatarFor(index: number): string {
-  return AVATARS[index % AVATARS.length]!;
-}
 
 function publicUser(user: UserRow) {
   return {
@@ -87,6 +73,8 @@ export function bootstrapPayload(req: AuthedRequest) {
 
   const settings = baseSettings;
   const currentRow = getUserById(user.id);
+  // Nothing about the workspace is shown until the email is verified and a temporary password replaced.
+  const pending = !user.emailVerified || user.mustChangePassword;
   const workspaceChoices = currentRow
     ? (db
         .prepare(
@@ -139,9 +127,9 @@ export function bootstrapPayload(req: AuthedRequest) {
       ...(user.role === 'admin' ? { inviteCode: workspace.invite_code } : {}),
       ...(isReviewer ? { settings } : {}),
     },
-    channels: listChannelsForUser(workspace.id, user.id),
-    users: workspaceMembers(workspace.id),
-    onlineUserIds: onlineUserIds(),
+    channels: pending ? [] : listChannelsForUser(workspace.id, user.id),
+    users: pending ? [] : workspaceMembers(workspace.id, user.role === 'admin'),
+    onlineUserIds: pending ? [] : onlineUserIds(),
     isAdmin: user.role === 'admin',
     isReviewer,
     workspaceDisabled: false,
@@ -164,7 +152,7 @@ metaRouter.get('/bootstrap', (req, res) => {
 
 metaRouter.get('/users', requireAuth, (req, res) => {
   const user = (req as AuthedRequest).user!;
-  res.json({ users: workspaceMembers(user.workspaceId) });
+  res.json({ users: workspaceMembers(user.workspaceId, user.role === 'admin') });
 });
 
 const setupSchema = z.object({
@@ -186,9 +174,12 @@ metaRouter.post(
     const userId = newId();
     const inviteCode = randomBytes(5).toString('hex').toUpperCase();
     const createdAt = now();
+    const passwordHash = await hashPassword(input.password);
 
     db.exec('BEGIN');
     try {
+      // Checked again because another setup request may have finished while the password was hashed.
+      if (db.prepare('SELECT 1 FROM users').get()) throw new HttpError(409, 'This server is already set up');
       db.prepare('INSERT INTO workspaces (id,name,invite_code,settings,created_at) VALUES (?,?,?,?,?)').run(
         workspaceId,
         input.workspaceName,
@@ -204,8 +195,8 @@ metaRouter.post(
         workspaceId,
         input.email.toLowerCase(),
         input.name,
-        hashPassword(input.password),
-        avatarFor(0),
+        passwordHash,
+        '#e8912d,#c2410c',
         input.locale || 'en',
         createdAt,
       );
@@ -226,7 +217,7 @@ metaRouter.post(
         { name: 'general', topic: 'Everything that does not have a home yet', questions: false },
         {
           name: 'questions',
-          topic: 'Ask a question and tag an admin. AI drafts are reviewed before posting.',
+          topic: 'Ask a question here. AI drafts are reviewed by staff before posting.',
           questions: true,
         },
         { name: 'random', topic: 'Non-work banter and watercooler chat', questions: false },
@@ -271,42 +262,39 @@ metaRouter.post(
     const input = parse(loginSchema, req.body);
     const throttleKey = `${req.ip}:${input.email.toLowerCase()}`;
     checkLoginThrottle(throttleKey);
-    try {
-      const matches = findUsersByCredentials(input.email, input.password);
-      if (!matches.length) throw new HttpError(401, 'Incorrect email or password');
-      clearLoginFailures(throttleKey);
-      if (matches.length > 1) {
-        const token = randomBytes(24).toString('base64url');
-        workspaceLoginChoices.set(token, {
-          userIds: matches.map((match) => match.id),
-          expiresAt: Date.now() + 5 * 60_000,
-        });
-        const choices = matches.map((match) => {
-          const target = getWorkspaceById(match.workspace_id)!;
-          return { id: target.id, name: target.name, userId: match.id, role: match.role, current: false };
-        });
-        res.json({ workspaceChoices: choices, challengeToken: token });
-        return;
-      }
-      const user = matches[0]!;
-      if (user.totp_enabled) {
-        const challengeToken = createMfaChallenge(user.id);
-        res.json({ mfaRequired: true, challengeToken });
-        return;
-      }
-      const session = createSession(user.id, {
-        userAgent: req.get('user-agent') ?? '',
-        ip: req.ip,
+    // Counted before checking, so many guesses sent at once cannot all slip through.
+    recordLoginFailure(throttleKey);
+    const matches = await findUsersByCredentials(input.email, input.password);
+    if (!matches.length) throw new HttpError(401, 'Incorrect email or password');
+    clearLoginFailures(throttleKey);
+    if (matches.length > 1) {
+      const token = randomBytes(24).toString('base64url');
+      workspaceLoginChoices.set(token, {
+        userIds: matches.map((match) => match.id),
+        expiresAt: Date.now() + 5 * 60_000,
       });
-      setSessionCookie(req, res, session.token, session.expiresAt);
-      const workspace = getWorkspaceById(user.workspace_id)!;
-      (req as AuthedRequest).user = toAuthUser(user);
-      (req as AuthedRequest).workspace = workspace;
-      runWithWorkspace(workspace, () => res.json(bootstrapPayload(req as AuthedRequest)));
-    } catch (error) {
-      recordLoginFailure(throttleKey);
-      throw error;
+      const choices = matches.map((match) => {
+        const target = getWorkspaceById(match.workspace_id)!;
+        return { id: target.id, name: target.name, userId: match.id, role: match.role, current: false };
+      });
+      res.json({ workspaceChoices: choices, challengeToken: token });
+      return;
     }
+    const user = matches[0]!;
+    if (user.totp_enabled) {
+      const challengeToken = createMfaChallenge(user.id);
+      res.json({ mfaRequired: true, challengeToken });
+      return;
+    }
+    const session = createSession(user.id, {
+      userAgent: req.get('user-agent') ?? '',
+      ip: req.ip,
+    });
+    setSessionCookie(req, res, session.token, session.expiresAt);
+    const workspace = getWorkspaceById(user.workspace_id)!;
+    (req as AuthedRequest).user = toAuthUser(user);
+    (req as AuthedRequest).workspace = workspace;
+    runWithWorkspace(workspace, () => res.json(bootstrapPayload(req as AuthedRequest)));
   }),
 );
 
@@ -338,37 +326,15 @@ metaRouter.post(
         throw new HttpError(403, 'This email domain is not allowed to join');
       }
     }
-    const existing = db
-      .prepare('SELECT 1 FROM users WHERE workspace_id=? AND lower(email)=lower(?)')
-      .get(workspace.id, input.email);
-    if (existing) throw new HttpError(409, 'An account with that email already exists');
-
-    const count = db
-      .prepare('SELECT COUNT(*) AS total FROM users WHERE workspace_id=?')
-      .get(workspace.id) as { total: number };
-    const userId = newId();
-    db.prepare(
-      `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,locale,created_at)
-       VALUES (?,?,?,?,?,'member',?,?,?)`,
-    ).run(
-      userId,
-      workspace.id,
-      input.email.toLowerCase(),
-      input.name,
-      hashPassword(input.password),
-      avatarFor(Number(count.total)),
-      input.locale || workspaceSettings(workspace).locale || 'en',
-      now(),
-    );
-
-    const channels = db
-      .prepare("SELECT id FROM channels WHERE workspace_id=? AND type='channel'")
-      .all(workspace.id) as { id: string }[];
-    for (const channel of channels) {
-      db.prepare(
-        'INSERT OR IGNORE INTO channel_members (channel_id,user_id,last_read_at) VALUES (?,?,0)',
-      ).run(channel.id, userId);
-    }
+    const passwordHash = await hashPassword(input.password);
+    if (emailTaken(workspace.id, input.email)) throw new HttpError(409, 'An account with that email already exists');
+    const userId = addAccount({
+      workspaceId: workspace.id,
+      email: input.email,
+      name: input.name,
+      passwordHash,
+      locale: input.locale || settings.locale,
+    });
 
     const smtp = getSmtpConfig(workspace.id);
     const requiresVerification =
@@ -466,10 +432,38 @@ metaRouter.post(
       )
       .get(input.workspaceId, currentRow.email, currentRow.password_hash) as UserRow | undefined;
     if (!target) throw new HttpError(403, 'No matching account in that workspace');
+    if (target.totp_enabled && !currentRow.totp_enabled) {
+      throw new HttpError(403, 'That workspace needs your two-factor code. Sign out and sign in to it.');
+    }
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
     if (!token) throw new HttpError(401, 'Not signed in');
     db.prepare('UPDATE sessions SET user_id=? WHERE token_hash=?').run(target.id, hashToken(token));
     res.json({ ok: true, workspaceId: target.workspace_id });
+  }),
+);
+
+const temporaryPasswordSchema = z.object({
+  password: z.string().min(8, 'Password must be at least 8 characters').max(200),
+});
+
+// Replaces a password an admin chose. The person has just signed in with it, so it is not asked for again.
+metaRouter.post(
+  '/auth/temporary-password',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    if (!user.mustChangePassword) throw new HttpError(400, 'Change your password in your profile settings');
+    const input = parse(temporaryPasswordSchema, req.body);
+    const row = getUserById(user.id)!;
+    if (await verifyPassword(input.password, row.password_hash)) {
+      throw new HttpError(400, 'Choose a password that is different from the temporary one');
+    }
+    const hash = await hashPassword(input.password);
+    db.prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?').run(hash, user.id);
+    const token = parseCookies(req.headers.cookie)[SESSION_COOKIE] ?? '';
+    db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash != ?').run(user.id, hashToken(token));
+    db.prepare('DELETE FROM password_resets WHERE user_id=?').run(user.id);
+    res.json({ ok: true });
   }),
 );
 
@@ -529,7 +523,7 @@ metaRouter.post(
         { name: 'general', topic: 'Everything that does not have a home yet', questions: false },
         {
           name: 'questions',
-          topic: 'Ask a question and tag an admin. AI drafts are reviewed before posting.',
+          topic: 'Ask a question here. AI drafts are reviewed by staff before posting.',
           questions: true,
         },
         { name: 'random', topic: 'Non-work banter and watercooler chat', questions: false },
@@ -653,7 +647,7 @@ metaRouter.patch(
     const row = getUserById(user.id)!;
 
     if (input.newPassword) {
-      if (!input.currentPassword || !verifyPassword(input.currentPassword, row.password_hash)) {
+      if (!input.currentPassword || !(await verifyPassword(input.currentPassword, row.password_hash))) {
         throw new HttpError(403, 'Current password is incorrect');
       }
     }
@@ -662,8 +656,8 @@ metaRouter.patch(
     if (input.avatar) db.prepare('UPDATE users SET avatar=? WHERE id=?').run(input.avatar, user.id);
     if (input.locale) db.prepare('UPDATE users SET locale=? WHERE id=?').run(input.locale, user.id);
     if (input.newPassword) {
-      const hash = hashPassword(input.newPassword);
-      db.prepare('UPDATE users SET password_hash=? WHERE lower(email)=lower(?)').run(hash, row.email);
+      const hash = await hashPassword(input.newPassword);
+      db.prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE lower(email)=lower(?)').run(hash, row.email);
       const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
       if (token) {
         db.prepare(
