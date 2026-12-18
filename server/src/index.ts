@@ -20,6 +20,7 @@ import { reviewRouter } from './routes/review.js';
 import { filesRouter } from './routes/files.js';
 import { mfaRouter } from './routes/mfa.js';
 import { startBackupScheduler } from './backup.js';
+import { startOffsiteScheduler } from './offsite.js';
 import { startRetentionScheduler } from './retention.js';
 import { startFileCleanupScheduler } from './files.js';
 import { startScheduledMessageScheduler } from './scheduled.js';
@@ -178,6 +179,7 @@ app.use(
 const server = createServer(app);
 initRealtime(server);
 startBackupScheduler();
+startOffsiteScheduler();
 startRetentionScheduler();
 startFileCleanupScheduler();
 startScheduledMessageScheduler();

@@ -228,6 +228,18 @@ export interface KbDocument {
   embeddedCount: number;
 }
 
+export interface OffsiteStatus {
+  configured: boolean;
+  problem: string | null;
+  running: boolean;
+  lastAttemptAt: number | null;
+  lastSuccessAt: number | null;
+  lastError: string | null;
+  warning: string | null;
+  overdue: boolean;
+  historyDays: number;
+}
+
 export interface AppNotification {
   id: string;
   kind: string;

@@ -14,6 +14,7 @@ import type {
   User,
   WorkspaceInfo,
   WorkspaceSettings,
+  OffsiteStatus,
 } from '../types';
 import { api, errorMessage } from '../lib/api';
 import { presetsFor } from '../lib/providerPresets';
@@ -892,13 +893,18 @@ function WorkspaceTab({
   const [exportError, setExportError] = useState('');
   const [backups, setBackups] = useState<{ name: string; size: number; createdAt: number }[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [offsite, setOffsite] = useState<OffsiteStatus | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
   async function loadBackups() {
     try {
-      const result = await api<{ backups: { name: string; size: number; createdAt: number }[] }>('/admin/backups');
+      const result = await api<{
+        backups: { name: string; size: number; createdAt: number }[];
+        offsite: OffsiteStatus;
+      }>('/admin/backups');
       setBackups(result.backups);
+      setOffsite(result.offsite);
     } catch {
       // handled by the general error surface
     }
@@ -907,6 +913,21 @@ function WorkspaceTab({
   useEffect(() => {
     void loadBackups();
   }, []);
+
+  useEffect(() => {
+    if (!offsite?.running) return;
+    const timer = setInterval(() => void loadBackups(), 3000);
+    return () => clearInterval(timer);
+  }, [offsite?.running]);
+
+  async function runOffsite() {
+    try {
+      const result = await api<{ offsite: OffsiteStatus }>('/admin/backups/offsite', { method: 'POST' });
+      setOffsite(result.offsite);
+    } catch (err) {
+      onNotice(errorMessage(err), 'warn');
+    }
+  }
 
   useEffect(() => {
     api<{ usage: { tokensToday: number; tokenBudget: number }; workspace: { inviteCode: string } }>('/admin/workspace')
@@ -1218,6 +1239,48 @@ function WorkspaceTab({
           ))}
           {!backups.length ? <p className="muted small">No backups yet.</p> : null}
         </div>
+      </div>
+
+      <div className="rules-box">
+        <h4>Off-site backup</h4>
+        {offsite && !offsite.configured ? (
+          <p className="muted small">
+            Not set up. The backups above stay on this server and leave out attachments and PDFs, so losing the server
+            would lose everything. The README explains how to connect Google Drive or OneDrive.
+          </p>
+        ) : null}
+        {offsite?.configured ? (
+          <>
+            <p className="muted small">
+              Every night, the database and all stored files are encrypted and copied to your cloud storage. Deleted and
+              changed items are kept there for {offsite.historyDays} days.
+            </p>
+            <p className="small">
+              {offsite.running
+                ? 'Backing up now…'
+                : offsite.lastSuccessAt
+                  ? `Last finished ${fmtRelative(offsite.lastSuccessAt)}.`
+                  : 'No off-site backup has finished yet.'}
+            </p>
+            {offsite.problem || offsite.lastError || offsite.warning || offsite.overdue ? (
+              <div className="form-error">
+                {offsite.problem ||
+                  (offsite.lastError ? `The last attempt failed: ${offsite.lastError}` : null) ||
+                  offsite.warning ||
+                  'No off-site backup has finished in the last two days.'}
+              </div>
+            ) : null}
+            <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
+              <button
+                className="btn btn-ghost btn-small"
+                onClick={() => void runOffsite()}
+                disabled={offsite.running || Boolean(offsite.problem)}
+              >
+                {offsite.running ? 'Backing up…' : 'Back up off-site now'}
+              </button>
+            </div>
+          </>
+        ) : null}
       </div>
 
       <div className="rules-box">

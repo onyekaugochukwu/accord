@@ -14,7 +14,8 @@
     "start": "node server/dist/index.js",
     "test": "npm run test -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "restore": "node server/scripts/restore-backup.mjs"
+    "restore": "node server/scripts/restore-backup.mjs",
+    "restore:offsite": "node server/dist/offsite-restore.js"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

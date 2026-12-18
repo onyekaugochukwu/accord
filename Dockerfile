@@ -13,7 +13,11 @@ RUN npm run build
 # Runtime: only the server's production dependencies are installed.
 FROM node:22-bookworm-slim
 WORKDIR /app
+# rclone sends the off-site backups. The slim Node image has no system certificates, which it needs.
+COPY --from=rclone/rclone:1.76.1 /usr/local/bin/rclone /usr/local/bin/rclone
+COPY --from=rclone/rclone:1.76.1 /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 ENV NODE_ENV=production \
+    RCLONE_CONFIG=/app/data/rclone/rclone.conf \
     PORT=3000 \
     DATA_DIR=/app/data \
     WEB_DIST=/app/web/dist

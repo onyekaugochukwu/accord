@@ -38,6 +38,7 @@ import { audit } from '../audit.js';
 import { resetMfa } from '../mfa.js';
 import { backupPath, createBackup, listBackups, pruneBackups, removeBackup } from '../backup.js';
 import { sweepStoredFiles } from '../files.js';
+import { offsiteStatus, runOffsiteBackup } from '../offsite.js';
 import { runRetentionCleanup } from '../retention.js';
 import { listEvals, runEval } from '../ai/eval.js';
 
@@ -695,7 +696,23 @@ adminRouter.post('/retention/run', (req, res) => {
 });
 
 adminRouter.get('/backups', (_req, res) => {
-  res.json({ backups: listBackups() });
+  res.json({ backups: listBackups(), offsite: offsiteStatus() });
+});
+
+// Answers immediately: a first upload can take hours. The page polls the status.
+adminRouter.post('/backups/offsite', (req, res) => {
+  const status = offsiteStatus();
+  if (!status.configured || status.problem) {
+    throw new HttpError(400, status.problem ?? 'Off-site backup is not set up.');
+  }
+  void runOffsiteBackup();
+  audit({
+    workspaceId: getWorkspace()!.id,
+    actorId: (req as AuthedRequest).user!.id,
+    action: 'backup.offsite',
+    targetType: 'backup',
+  });
+  res.status(202).json({ offsite: offsiteStatus() });
 });
 
 adminRouter.post('/backups', (req, res) => {

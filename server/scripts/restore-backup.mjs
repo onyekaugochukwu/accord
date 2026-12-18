@@ -1,3 +1,4 @@
+// For off-site backups, use dist/offsite-restore.js, which also brings back stored files.
 import { copyFileSync, existsSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';

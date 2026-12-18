@@ -17,6 +17,11 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
       USER_STORAGE_MB: ${USER_STORAGE_MB:-1024}
       MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB:-5120}
+      # Off-site backups (README: Off-site backups). Both are needed to turn them on.
+      OFFSITE_REMOTE: ${OFFSITE_REMOTE:-}
+      OFFSITE_KEY: ${OFFSITE_KEY:-}
+      OFFSITE_HOUR_UTC: ${OFFSITE_HOUR_UTC:-2}
+      OFFSITE_HISTORY_DAYS: ${OFFSITE_HISTORY_DAYS:-30}
     volumes:
       - accord-data:/app/data
 

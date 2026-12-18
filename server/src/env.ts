@@ -24,6 +24,14 @@ function megabytes(name: string, fallback: number): number {
   return value * 1024 * 1024;
 }
 
+function wholeNumber(name: string, fallback: number, min: number, max: number): number {
+  const value = Number(process.env[name] || fallback);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${name} must be a whole number from ${min} to ${max}`);
+  }
+  return value;
+}
+
 export const env = {
   port: Number(process.env.PORT || 3000),
   dataDir,
@@ -37,4 +45,11 @@ export const env = {
   maxUploadBytes: megabytes('MAX_UPLOAD_MB', 50),
   userStorageBytes: megabytes('USER_STORAGE_MB', 1024),
   minFreeDiskBytes: megabytes('MIN_FREE_DISK_MB', 5120),
+  offsite: {
+    remote: (process.env.OFFSITE_REMOTE || '').trim(),
+    key: (process.env.OFFSITE_KEY || '').trim(),
+    hourUtc: wholeNumber('OFFSITE_HOUR_UTC', 2, 0, 23),
+    historyDays: wholeNumber('OFFSITE_HISTORY_DAYS', 30, 1, 3650),
+    rcloneBin: process.env.RCLONE_BIN || 'rclone',
+  },
 };

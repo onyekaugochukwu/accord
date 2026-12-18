@@ -101,10 +101,53 @@ Open `http://localhost:3000`, create the workspace, then configure providers in 
   docker compose start accord
   ```
   The script verifies SQLite integrity and that the file looks like an Accord backup before replacing the live database.
-- **Stored files are not in the database backups.** Copy `data/files/` as well; a restored database whose files are missing shows “This file is missing from the server”.
+- **Stored files are not in these backups**, and these backups stay on the same server. Set up off-site backups (below) to cover both.
 - **Retention** defaults to forever (`0`). Setting a day limit soft-deletes older messages and deletes their attachments during a daily cleanup; it does not delete knowledge-base documents or backups.
 - **PII redaction** is off by default. When enabled, emails, phone numbers, ID-like strings, and long numeric strings are masked in the question and retrieved context before they are sent to the AI/web-search provider. Citations shown to admins remain original.
 - **Delete workspace** permanently removes the workspace, users, channels, messages, KB text/embeddings, groups, drafts, provider settings, sessions, and audit entries, then vacuums the database. Existing backups are not removed automatically; delete them separately if you need a full erase. Backups also cannot erase copies held by AI/search providers, reverse-proxy logs, or client devices.
+
+### Off-site backups (Google Drive or OneDrive)
+
+Every night at `OFFSITE_HOUR_UTC` (default 2), Accord copies the database, all stored files, `secret.key`, and `vapid.json` to your cloud storage with [rclone](https://rclone.org). Contents and file names are encrypted on the server first, so the storage provider cannot read them. Only new and changed files are uploaded. Anything deleted or replaced is kept for `OFFSITE_HISTORY_DAYS` (default 30), so content deleted in Accord can be recovered for that long.
+
+If a backup fails, it is retried about every hour, the reason appears under **Settings → Workspace → Off-site backup**, and admins get an in-app notification at most once a day.
+
+**1. Connect the storage** as a remote named `school`:
+
+```bash
+docker compose run --rm -it --entrypoint rclone accord config
+```
+
+- **Google Drive, shared drive (recommended for Google Workspace):** create a service account in Google Cloud with the Drive API enabled, download its JSON key, and add its email address to the shared drive as a Content manager. Copy the key into the data volume: `docker compose run --rm -T --entrypoint sh accord -c 'umask 077; mkdir -p data/rclone; cat > data/rclone/google.json' < key.json`. In `rclone config` choose Google Drive, the `drive` scope, `/app/data/rclone/google.json` as the service account file, and then the shared drive. The account only sees drives shared with it.
+- **Google Drive, normal login:** choose the `drive.file` scope, which limits rclone to files it created. If you use your own Google client ID, publish the app: logins from an app in “Testing” expire after a week.
+- **OneDrive or SharePoint:** choose Microsoft OneDrive and sign in. A school tenant may require an IT admin to approve rclone. The login expires only after 90 days without use.
+
+The server has no browser, so answer **No** to “Use web browser to automatically authenticate” and run the command it prints on a computer that has rclone and a browser.
+
+**2. Turn it on** in `.env`, then run `docker compose up -d`:
+
+```bash
+OFFSITE_REMOTE=school:AccordBackup
+OFFSITE_KEY=<output of: openssl rand -base64 32>
+```
+
+**3. Keep `OFFSITE_KEY`, and `ACCORD_SECRET` if you set it, somewhere other than this server**, such as a password manager. Without `OFFSITE_KEY` the backups cannot be opened by anyone. Do not change it later: older backups need the old key.
+
+**4. Press “Back up off-site now”** in Settings and check that it finishes. The first upload can take hours.
+
+**Restoring**, on the same or a new server with step 1 and the same `.env` values in place:
+
+```bash
+docker compose stop accord
+docker compose run --rm --entrypoint node accord server/dist/offsite-restore.js              # list backups
+docker compose run --rm --entrypoint node accord server/dist/offsite-restore.js --yes        # restore the latest
+docker compose run --rm --entrypoint node accord server/dist/offsite-restore.js --at <name> --yes
+docker compose up -d
+```
+
+The restore checks the database, downloads the files it needs, and only then replaces anything. The previous database is renamed, not deleted. On a new server, restore before creating any account. Without Docker, install rclone and use `npm run restore:offsite --` with the same options; the rclone configuration is read from `data/rclone/rclone.conf` unless `RCLONE_CONFIG` is set.
+
+Deleting a workspace does not remove it from off-site history until the history expires. Google Drive history is then deleted permanently; OneDrive moves it to its recycle bin.
 
 ### Email and browser notifications
 
@@ -312,7 +355,7 @@ Files are stored under random names in `data/files/` and served only after a per
 | `USER_STORAGE_MB` | 1024 | Attachments per user; knowledge-base PDFs do not count |
 | `MIN_FREE_DISK_MB` | 5120 | Uploads pause when free disk space would drop below this |
 
-Back up `data/` (SQLite database plus `secret.key` if generated). Include `data/files/`, which holds attachments and PDFs.
+Back up `data/` (SQLite database plus `secret.key` if generated). Include `data/files/`, which holds attachments and PDFs. Off-site backups do all of this automatically.
 
 ---
 
@@ -340,6 +383,8 @@ accord/
 │   │   ├── db.ts              schema + settings
 │   │   ├── search.ts          FTS5 + vector hybrid retrieval
 │   │   ├── files.ts           attachment and PDF storage, quotas, cleanup
+│   │   ├── offsite.ts         nightly encrypted copy to Google Drive or OneDrive
+│   │   ├── offsite-restore.ts command-line restore from the off-site copy
 │   │   ├── limits.ts          quotas and token budget
 │   │   └── realtime.ts        socket auth, rooms, presence
 │   └── test/                  node:test suites
@@ -362,6 +407,7 @@ npm run build      # typecheck + build web + compile server
 npm start          # run built server
 npm test           # server tests (crypto, chunking, hybrid search, limits, mock AI)
 npm run typecheck  # both workspaces
+npm run restore:offsite  # list or restore off-site backups
 ```
 
 The production build self-hosts the ONNX Runtime loader and WASM for Whisper (~22 MB) under `/ort/`; only the Whisper model weights are fetched from Hugging Face on first use and then cached by the browser.
