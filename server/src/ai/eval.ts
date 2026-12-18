@@ -28,7 +28,7 @@ export async function runEval(evalId: string, workspaceId: string) {
     const vector = await embedOne(embedding, row.question);
     if (vector) queryEmbedding = new Float32Array(vector);
   }
-  const chunks = hybridSearch({
+  const chunks = await hybridSearch({
     workspaceId,
     question: row.question,
     scopes: safeJson<string[]>(row.tags, []),

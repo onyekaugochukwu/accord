@@ -1,4 +1,4 @@
-import { db } from './db.js';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 // Keeps knowledge-base vectors in memory so a search does not reread them all from SQLite.
 // Every vector is scaled to length 1, which makes cosine similarity a plain dot product.
@@ -78,121 +78,111 @@ interface VectorRow {
   dim: number;
 }
 
-const partitions = new Map<string, Partition>();
-const locations = new Map<number, { key: string; slot: number }>();
-let loadedThrough = 0;
-let loaded = false;
-
-// Temporary triggers note every change, whichever code makes it, including cascading deletes. They
-// belong to this connection, so a transaction that rolls back also takes back its notes.
-db.exec(`
-  CREATE TEMP TABLE IF NOT EXISTS kb_vector_changes (chunk_id INTEGER PRIMARY KEY);
-  CREATE TEMP TRIGGER IF NOT EXISTS kb_vector_insert AFTER INSERT ON main.kb_chunks
-    WHEN new.embedding IS NOT NULL
-    BEGIN INSERT OR IGNORE INTO kb_vector_changes VALUES (new.id); END;
-  CREATE TEMP TRIGGER IF NOT EXISTS kb_vector_update
-    AFTER UPDATE OF embedding, dim, document_id, workspace_id ON main.kb_chunks
-    BEGIN INSERT OR IGNORE INTO kb_vector_changes VALUES (new.id); END;
-  CREATE TEMP TRIGGER IF NOT EXISTS kb_vector_delete AFTER DELETE ON main.kb_chunks
-    WHEN old.embedding IS NOT NULL
-    BEGIN INSERT OR IGNORE INTO kb_vector_changes VALUES (old.id); END;
-`);
-
-const selectBatch = db.prepare(
-  `SELECT id, workspace_id, document_id, embedding, dim FROM kb_chunks
-   WHERE id > ? AND embedding IS NOT NULL ORDER BY id LIMIT ${LOAD_BATCH}`,
-);
-const selectChanged = db.prepare(
-  `SELECT v.chunk_id, c.id, c.workspace_id, c.document_id, c.embedding, c.dim
-   FROM kb_vector_changes v LEFT JOIN kb_chunks c ON c.id=v.chunk_id AND c.embedding IS NOT NULL
-   ORDER BY v.chunk_id LIMIT ${LOAD_BATCH}`,
-);
-const forgetChanges = db.prepare('DELETE FROM kb_vector_changes WHERE chunk_id <= ?');
-
-const partitionKey = (workspaceId: string, dim: number) => `${dim}:${workspaceId}`;
-
-function drop(chunkId: number): void {
-  const location = locations.get(chunkId);
-  if (!location) return;
-  const partition = partitions.get(location.key)!;
-  const moved = partition.remove(location.slot);
-  if (moved !== null) locations.get(moved)!.slot = location.slot;
-  if (!partition.chunkIds.length) partitions.delete(location.key);
-  locations.delete(chunkId);
-}
-
-function put(row: VectorRow): void {
-  drop(row.id);
-  const dim = Number(row.dim);
-  if (!dim || row.embedding.byteLength !== dim * 4) return;
-  const key = partitionKey(row.workspace_id, dim);
-  let partition = partitions.get(key);
-  if (!partition) partitions.set(key, (partition = new Partition(dim)));
-  locations.set(row.id, { key, slot: partition.add(row.id, row.document_id, row.embedding) });
-}
-
-function loadBatch(): void {
-  const rows = selectBatch.all(loadedThrough) as unknown as VectorRow[];
-  for (const row of rows) put(row);
-  if (rows.length) loadedThrough = rows.at(-1)!.id;
-  if (rows.length < LOAD_BATCH) loaded = true;
-}
-
-function synchronize(): void {
-  while (!loaded) loadBatch();
-  for (;;) {
-    const rows = selectChanged.all() as unknown as (Partial<VectorRow> & { chunk_id: number })[];
-    if (!rows.length) return;
-    for (const row of rows) {
-      if (row.id) put(row as VectorRow);
-      else drop(row.chunk_id);
-    }
-    forgetChanges.run(rows.at(-1)!.chunk_id);
-  }
-}
-
-/** Loads the vectors at startup in small steps, so the server keeps answering meanwhile. */
-export function warmVectorIndex(): void {
-  const step = () => {
-    if (loaded) return;
-    try {
-      loadBatch();
-    } catch (error) {
-      // The first search loads whatever is left and reports the problem if it persists.
-      console.warn('[accord] could not preload vectors:', (error as Error).message);
-      return;
-    }
-    setImmediate(step);
-  };
-  setImmediate(step);
-}
-
 export interface VectorMatch {
   chunkId: number;
   similarity: number;
 }
 
-/** The chunks most similar to `query`, best first. `documents` limits the search when given. */
-export function nearestChunks(options: {
-  workspaceId: string;
-  query: Float32Array;
-  documents: Set<string> | null;
-  limit: number;
-  above: number;
-}): VectorMatch[] {
-  synchronize();
-  const dim = options.query.length;
-  const partition = partitions.get(partitionKey(options.workspaceId, dim));
-  if (!partition) return [];
-  const query = Float32Array.from(options.query);
-  normalize(query);
+const partitionKey = (workspaceId: string, dim: number) => `${dim}:${workspaceId}`;
 
-  const matches: VectorMatch[] = [];
-  for (let slot = 0; slot < partition.chunkIds.length; slot += 1) {
-    if (options.documents && !options.documents.has(partition.documentIds[slot]!)) continue;
-    const block = partition.blocks[Math.floor(slot / BLOCK)]!;
-    const similarity = dot(query, block, (slot % BLOCK) * dim);
-    if (similarity > options.above) matches.push({ chunkId: partition.chunkIds[slot]!, similarity });
+/**
+ * Follows kb_chunks through the kb_vector_changes log, which triggers in db.ts fill in the same
+ * transaction as each change. Call `synchronize` and `nearest` inside one read transaction.
+ */
+export class VectorIndex {
+  private readonly partitions = new Map<string, Partition>();
+  private readonly locations = new Map<number, { key: string; slot: number }>();
+  private readonly selectBatch: StatementSync;
+  private readonly selectChanged: StatementSync;
+  private readonly selectLastChange: StatementSync;
+  private loaded = false;
+  /** Number of the newest change already applied. */
+  appliedThrough = 0;
+
+  constructor(db: DatabaseSync) {
+    this.selectBatch = db.prepare(
+      `SELECT id, workspace_id, document_id, embedding, dim FROM kb_chunks
+       WHERE id > ? AND embedding IS NOT NULL ORDER BY id LIMIT ${LOAD_BATCH}`,
+    );
+    this.selectChanged = db.prepare(
+      `SELECT v.seq, v.chunk_id, c.id, c.workspace_id, c.document_id, c.embedding, c.dim
+       FROM kb_vector_changes v LEFT JOIN kb_chunks c ON c.id=v.chunk_id AND c.embedding IS NOT NULL
+       WHERE v.seq > ? ORDER BY v.seq LIMIT ${LOAD_BATCH}`,
+    );
+    this.selectLastChange = db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM kb_vector_changes');
   }
-  return matches.sort((x, y) => y.similarity - x.similarity || x.chunkId - y.chunkId).slice(0, options.limit);
+
+  synchronize(): void {
+    if (!this.loaded) this.load();
+    for (;;) {
+      const rows = this.selectChanged.all(this.appliedThrough) as unknown as (Partial<VectorRow> & {
+        seq: number;
+        chunk_id: number;
+      })[];
+      if (!rows.length) return;
+      for (const row of rows) {
+        if (row.id) this.put(row as VectorRow);
+        else this.drop(row.chunk_id);
+      }
+      this.appliedThrough = rows.at(-1)!.seq;
+    }
+  }
+
+  private load(): void {
+    this.partitions.clear();
+    this.locations.clear();
+    this.appliedThrough = (this.selectLastChange.get() as { seq: number }).seq;
+    let through = 0;
+    for (;;) {
+      const rows = this.selectBatch.all(through) as unknown as VectorRow[];
+      for (const row of rows) this.put(row);
+      if (rows.length < LOAD_BATCH) break;
+      through = rows.at(-1)!.id;
+    }
+    this.loaded = true;
+  }
+
+  private drop(chunkId: number): void {
+    const location = this.locations.get(chunkId);
+    if (!location) return;
+    const partition = this.partitions.get(location.key)!;
+    const moved = partition.remove(location.slot);
+    if (moved !== null) this.locations.get(moved)!.slot = location.slot;
+    if (!partition.chunkIds.length) this.partitions.delete(location.key);
+    this.locations.delete(chunkId);
+  }
+
+  private put(row: VectorRow): void {
+    this.drop(row.id);
+    const dim = Number(row.dim);
+    if (!dim || row.embedding.byteLength !== dim * 4) return;
+    const key = partitionKey(row.workspace_id, dim);
+    let partition = this.partitions.get(key);
+    if (!partition) this.partitions.set(key, (partition = new Partition(dim)));
+    this.locations.set(row.id, { key, slot: partition.add(row.id, row.document_id, row.embedding) });
+  }
+
+  /** The chunks most similar to `query`, best first. `documents` limits the search when given. */
+  nearest(options: {
+    workspaceId: string;
+    query: Float32Array;
+    documents: Set<string> | null;
+    limit: number;
+    above: number;
+  }): VectorMatch[] {
+    const dim = options.query.length;
+    const partition = this.partitions.get(partitionKey(options.workspaceId, dim));
+    if (!partition) return [];
+    const query = Float32Array.from(options.query);
+    normalize(query);
+
+    const matches: VectorMatch[] = [];
+    for (let slot = 0; slot < partition.chunkIds.length; slot += 1) {
+      if (options.documents && !options.documents.has(partition.documentIds[slot]!)) continue;
+      const block = partition.blocks[Math.floor(slot / BLOCK)]!;
+      const similarity = dot(query, block, (slot % BLOCK) * dim);
+      if (similarity > options.above) matches.push({ chunkId: partition.chunkIds[slot]!, similarity });
+    }
+    return matches.sort((x, y) => y.similarity - x.similarity || x.chunkId - y.chunkId).slice(0, options.limit);
+  }
 }

@@ -513,6 +513,21 @@ addColumn('kb_documents', 'last_synced_at', 'INTEGER');
 addColumn('kb_documents', 'updated_at', 'INTEGER');
 db.prepare('UPDATE kb_documents SET updated_at=created_at WHERE updated_at IS NULL').run();
 
+// Tells the search thread which vectors changed. The notes commit or roll back with the change itself.
+// The thread reads every vector when it starts, so notes from before this start are not needed.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS kb_vector_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, chunk_id INTEGER NOT NULL);
+  CREATE TRIGGER IF NOT EXISTS kb_vector_insert AFTER INSERT ON kb_chunks
+    WHEN new.embedding IS NOT NULL
+    BEGIN INSERT INTO kb_vector_changes (chunk_id) VALUES (new.id); END;
+  CREATE TRIGGER IF NOT EXISTS kb_vector_update AFTER UPDATE OF embedding, dim, document_id, workspace_id ON kb_chunks
+    BEGIN INSERT INTO kb_vector_changes (chunk_id) VALUES (new.id); END;
+  CREATE TRIGGER IF NOT EXISTS kb_vector_delete AFTER DELETE ON kb_chunks
+    WHEN old.embedding IS NOT NULL
+    BEGIN INSERT INTO kb_vector_changes (chunk_id) VALUES (old.id); END;
+  DELETE FROM kb_vector_changes;
+`);
+
 db.prepare(
   `UPDATE messages SET question_state = CASE
      WHEN EXISTS (SELECT 1 FROM messages r WHERE r.thread_parent_id=messages.id AND r.deleted_at IS NULL)

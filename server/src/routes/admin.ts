@@ -715,10 +715,10 @@ adminRouter.post('/backups/offsite', (req, res) => {
   res.status(202).json({ offsite: offsiteStatus() });
 });
 
-adminRouter.post('/backups', (req, res) => {
+adminRouter.post('/backups', asyncHandler(async (req, res) => {
   const workspace = getWorkspace()!;
-  const admin = (req as AuthedRequest).user!;
-  const backup = createBackup('manual');
+  const admin = req.user!;
+  const backup = await createBackup('manual');
   pruneBackups(workspaceSettings(workspace).backupRetention);
   audit({
     workspaceId: workspace.id,
@@ -728,7 +728,7 @@ adminRouter.post('/backups', (req, res) => {
     targetId: backup.name,
   });
   res.status(201).json({ backup });
-});
+}));
 
 adminRouter.get('/backups/:name/download', (req, res) => {
   const name = String(req.params.name ?? '');

@@ -4,7 +4,7 @@ import { emitNotice, emitToAdmins, emitToUser } from '../realtime.js';
 import { notifyAnswerPublished, notifyDraftReady } from '../notifications.js';
 import { audit } from '../audit.js';
 import { reviewersForChannel } from '../access.js';
-import { hybridSearch, citationLabel } from '../search.js';
+import { hybridSearch, citationLabel, type RetrievalChunk } from '../search.js';
 import { HttpError, cosineSimilarity, newId, now, redactPii, safeJson, snippet, stripMentions } from '../util.js';
 import { blobToVector } from '../util.js';
 import { addApprovedAnswerToKb } from '../kb.js';
@@ -252,7 +252,7 @@ export function maybeAutoPause(workspaceId: string): void {
   });
 }
 
-function sourceList(chunks: ReturnType<typeof hybridSearch>, web: Awaited<ReturnType<typeof webSearch>>) {
+function sourceList(chunks: RetrievalChunk[], web: Awaited<ReturnType<typeof webSearch>>) {
   const citations: Citation[] = [];
   const lines: string[] = [];
 
@@ -388,7 +388,7 @@ export async function generateDraft(draftId: string): Promise<void> {
     }
 
     const promptQuestion = settings.redactPii ? redactPii(question) : question;
-    const chunks = hybridSearch({
+    const chunks = await hybridSearch({
       workspaceId: workspace.id,
       question: promptQuestion,
       scopes,

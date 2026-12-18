@@ -7,7 +7,8 @@ import { test } from 'node:test';
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'accord-test-'));
 
 const { hashPassword, verifyPassword, encryptSecret, decryptSecret } = await import('../src/crypto.js');
-const { splitText, ftsTerms, hybridSearch, KEYWORD_SEARCH_SQL } = await import('../src/search.js');
+const { splitText, ftsTerms, hybridSearch } = await import('../src/search.js');
+const { KEYWORD_SEARCH_SQL } = await import('../src/search-engine.js');
 const { db, defaultSettings, runWithWorkspace } = await import('../src/db.js');
 const { insertMessage } = await import('../src/services/messages.js');
 const { broadcastMentionScope } = await import('../src/services/mentions.js');
@@ -54,7 +55,7 @@ test('keyword terms remove stopwords and deduplicate', () => {
   assert.equal(terms.filter((term) => term === 'deadline').length, 1);
 });
 
-test('hybrid retrieval uses FTS and respects KB tag scopes', () => {
+test('hybrid retrieval uses FTS and respects KB tag scopes', async () => {
   db.prepare(
     `INSERT INTO kb_documents (id,workspace_id,title,source_type,tags,created_at,chunk_count)
      VALUES (?,?,?,?,?,?,?)`,
@@ -92,7 +93,7 @@ test('hybrid retrieval uses FTS and respects KB tag scopes', () => {
   );
 
   const query = new Float32Array([1, 0, 0, 0]);
-  const scoped = hybridSearch({
+  const scoped = await hybridSearch({
     workspaceId,
     question: 'When is the module 2 deadline?',
     scopes: ['cohort-1'],
@@ -103,7 +104,7 @@ test('hybrid retrieval uses FTS and respects KB tag scopes', () => {
   assert.equal(scoped[0]?.documentId, docId);
   assert.equal(scoped[0]?.meta.page, 3);
 
-  const wrongScope = hybridSearch({
+  const wrongScope = await hybridSearch({
     workspaceId,
     question: 'When is the module 2 deadline?',
     scopes: ['cohort-9'],

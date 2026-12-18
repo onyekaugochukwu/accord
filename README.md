@@ -381,10 +381,11 @@ accord/
 │   │   ├── routes/            auth/meta, channels, messages, admin, KB
 │   │   ├── services/          message hydration, mentions, channel lists
 │   │   ├── db.ts              schema + settings
-│   │   ├── search.ts          FTS5 + vector hybrid retrieval
+│   │   ├── search-engine.ts   FTS5 + vector hybrid retrieval
 │   │   ├── files.ts           attachment and PDF storage, quotas, cleanup
 │   │   ├── offsite.ts         nightly encrypted copy to Google Drive or OneDrive
 │   │   ├── offsite-restore.ts command-line restore from the off-site copy
+│   │   ├── search-thread.ts   runs knowledge-base search outside the main thread
 │   │   ├── vector-index.ts    in-memory vectors for fast semantic search
 │   │   ├── limits.ts          quotas and token budget
 │   │   └── realtime.ts        socket auth, rooms, presence

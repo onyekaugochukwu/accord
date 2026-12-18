@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { allWorkspaces, db, workspaceSettings } from './db.js';
+import { allWorkspaces, workspaceSettings } from './db.js';
 import { env } from './env.js';
+import { snapshotDatabase } from './snapshot.js';
 import { now } from './util.js';
 
 export interface BackupInfo {
@@ -31,13 +32,30 @@ export function listBackups(): BackupInfo[] {
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function createBackup(tag = 'manual'): BackupInfo {
+let lastBackup: Promise<unknown> = Promise.resolve();
+
+/** Backups run one after another, so two can never write to the same file. */
+export function createBackup(tag = 'manual'): Promise<BackupInfo> {
+  const backup = lastBackup.then(() => writeBackup(tag));
+  lastBackup = backup.catch(() => undefined);
+  return backup;
+}
+
+async function writeBackup(tag: string): Promise<BackupInfo> {
   ensureDir();
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   let name = `accord-${stamp}-${tag}.db`;
   if (existsSync(join(backupDir, name))) name = `accord-${stamp}-${tag}-${Date.now()}.db`;
   const path = join(backupDir, name);
-  db.exec(`VACUUM INTO '${path.replace(/'/g, "''")}'`);
+  // Copied under another name first, so an unfinished backup is never listed, restored, or counted.
+  const partial = `${path}.partial`;
+  try {
+    await snapshotDatabase(partial);
+    renameSync(partial, path);
+  } catch (error) {
+    rmSync(partial, { force: true });
+    throw error;
+  }
   const info = statSync(path);
   return { name, size: info.size, createdAt: info.mtimeMs };
 }
@@ -63,12 +81,19 @@ export function removeBackup(name: string): boolean {
 }
 
 let scheduled = false;
+let running = false;
 
 export function startBackupScheduler(): void {
   if (scheduled) return;
   scheduled = true;
 
-  const tick = () => {
+  ensureDir();
+  for (const name of readdirSync(backupDir)) {
+    if (name.endsWith('.partial')) rmSync(join(backupDir, name), { force: true });
+  }
+
+  const tick = async () => {
+    if (running) return;
     const enabled = allWorkspaces()
       .map((workspace) => ({ workspace, settings: workspaceSettings(workspace) }))
       .filter((entry) => entry.settings.backupEnabled);
@@ -78,15 +103,18 @@ export function startBackupScheduler(): void {
     const backups = listBackups();
     const latest = backups[0]?.createdAt ?? 0;
     if (now() - latest < interval * 60 * 60 * 1000) return;
+    running = true;
     try {
-      createBackup('auto');
+      await createBackup('auto');
       pruneBackups(retention);
       console.log('[accord] automatic backup created');
     } catch (error) {
       console.warn('[accord] automatic backup failed:', (error as Error).message);
+    } finally {
+      running = false;
     }
   };
 
-  setTimeout(tick, 60_000).unref();
-  setInterval(tick, 60 * 60_000).unref();
+  setTimeout(() => void tick(), 60_000).unref();
+  setInterval(() => void tick(), 60 * 60_000).unref();
 }

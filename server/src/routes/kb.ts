@@ -176,13 +176,14 @@ kbRouter.post(
       const vector = await embedOne(embeddingConfig, input.query);
       if (vector) embedding = new Float32Array(vector);
     }
-    const results = hybridSearch({
+    const found = await hybridSearch({
       workspaceId: workspace.id,
       question: input.query,
       scopes: normalizeTags(input.scopes ?? []),
       queryEmbedding: embedding,
       topK: 10,
-    }).map((chunk, index) => ({
+    });
+    const results = found.map((chunk, index) => ({
       label: `S${index + 1}`,
       documentId: chunk.documentId,
       title: chunk.title,

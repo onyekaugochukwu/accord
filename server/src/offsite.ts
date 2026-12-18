@@ -5,6 +5,7 @@ import { env } from './env.js';
 import { filesDir, storedFilePath } from './files.js';
 import { createNotification } from './notifications.js';
 import { CRYPT_ROOT, CURRENT, HISTORY, offsiteProblem, rclone } from './rclone.js';
+import { snapshotDatabase } from './snapshot.js';
 import { now } from './util.js';
 
 const HOUR = 60 * 60_000;
@@ -93,7 +94,7 @@ async function backUp(): Promise<string | null> {
   mkdirSync(filesDir, { recursive: true });
   try {
     const snapshot = join(stagingDir, 'accord.db');
-    db.exec(`VACUUM INTO '${snapshot.replace(/'/g, "''")}'`);
+    await snapshotDatabase(snapshot);
     for (const name of ['secret.key', 'vapid.json']) {
       if (existsSync(join(env.dataDir, name))) copyFileSync(join(env.dataDir, name), join(stagingDir, name));
     }
