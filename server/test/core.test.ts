@@ -262,7 +262,9 @@ test('keyword search starts from the FTS index, not a scan of the workspace chun
   const plan = db
     .prepare(`EXPLAIN QUERY PLAN ${KEYWORD_SEARCH_SQL}`)
     .all('"deadline"', workspaceId) as unknown as { detail: string }[];
-  assert.match(plan[0]?.detail ?? '', /kb_chunks_fts/);
+  const reads = plan.map((step) => step.detail).filter((detail) => /^(SCAN|SEARCH)/.test(detail));
+  assert.match(reads[0] ?? '', /kb_chunks_fts/);
+  assert.match(reads[1] ?? '', /COVERING INDEX idx_kb_chunks_workspace/);
 });
 
 test('draft prompts name the asker only when the question is not anonymous', async () => {

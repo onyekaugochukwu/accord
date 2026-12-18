@@ -385,6 +385,7 @@ accord/
 │   │   ├── files.ts           attachment and PDF storage, quotas, cleanup
 │   │   ├── offsite.ts         nightly encrypted copy to Google Drive or OneDrive
 │   │   ├── offsite-restore.ts command-line restore from the off-site copy
+│   │   ├── vector-index.ts    in-memory vectors for fast semantic search
 │   │   ├── limits.ts          quotas and token budget
 │   │   └── realtime.ts        socket auth, rooms, presence
 │   └── test/                  node:test suites
@@ -423,6 +424,7 @@ The production build self-hosts the ONNX Runtime loader and WASM for Whisper (~2
 - No huddles or native mobile apps yet.
 - If the embedding provider changes dimensions, previously embedded chunks are not vector-searchable until re-ingested; keyword search continues to work.
 - The Mock provider is for demos/tests only.
+- Knowledge-base vectors are held in memory: about 6 MB per 1,000 chunks with 1,536-dimension embeddings.
 - Password-recovery email requires a working SMTP server; without it, admins can reset member passwords but users cannot self-recover.
 - PWA offline support is limited to the app shell; it is not a full offline chat client.
 - Roles/groups/private channels, CSV onboarding, invite restrictions, TOTP 2FA, session management, backups/restore, retention, PII redaction, full workspace deletion, anonymous questions, scheduled announcements, pins, the Events calendar, email/browser-push/digest notifications, SSO/OIDC, email verification, KB connectors/scheduled sync, AI eval/prompt-versioning/provider-failover, accessibility, multi-workspace, and localization are in. Localized copy covers sign-in, shell navigation, channels, composer, message actions, settings navigation, and common modals; some deep administrative copy still falls back to English.

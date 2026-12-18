@@ -1,5 +1,6 @@
 import { db } from './db.js';
-import { blobToVector, cosineSimilarity, safeJson } from './util.js';
+import { safeJson } from './util.js';
+import { nearestChunks } from './vector-index.js';
 
 export interface ChunkMeta {
   page?: number;
@@ -107,14 +108,11 @@ interface JoinedChunkRow {
   document_id: string;
   text: string;
   meta: string;
-  embedding: Uint8Array | null;
-  dim: number | null;
   title: string;
   source_url: string | null;
   source_type: string;
   tags: string;
   file_id: string | null;
-  keyword_rank?: number;
 }
 
 function scopesMatch(docTags: string[], scopes: string[]): boolean {
@@ -122,18 +120,40 @@ function scopesMatch(docTags: string[], scopes: string[]): boolean {
   return docTags.some((tag) => scopes.includes(tag));
 }
 
+function documentsInScope(workspaceId: string, scopes: string[]): Set<string> {
+  const rows = db.prepare('SELECT id, tags FROM kb_documents WHERE workspace_id=?').all(workspaceId) as {
+    id: string;
+    tags: string;
+  }[];
+  return new Set(rows.filter((row) => scopesMatch(safeJson<string[]>(row.tags, []), scopes)).map((row) => row.id));
+}
+
+function chunkRow(id: number): JoinedChunkRow | undefined {
+  return db
+    .prepare(
+      `SELECT c.id, c.document_id, c.text, c.meta, d.title, d.source_url, d.source_type, d.tags, d.file_id
+       FROM kb_chunks c JOIN kb_documents d ON d.id = c.document_id WHERE c.id = ?`,
+    )
+    .get(id) as JoinedChunkRow | undefined;
+}
+
 // CROSS JOIN pins SQLite's join order so the FTS match runs once and drives the query.
 // With a plain JOIN the planner walks every chunk in the workspace and probes FTS for each.
+// The inner query checks the workspace through its index alone, so only the best rows are read in full.
 export const KEYWORD_SEARCH_SQL = `
-  SELECT c.id, c.document_id, c.text, c.meta, c.embedding, c.dim,
-  d.title, d.source_url, d.source_type, d.tags, d.file_id,
-  bm25(kb_chunks_fts) AS keyword_rank
-  FROM kb_chunks_fts
-  CROSS JOIN kb_chunks c ON c.id = kb_chunks_fts.rowid
+  SELECT c.id, c.document_id, c.text, c.meta,
+         d.title, d.source_url, d.source_type, d.tags, d.file_id
+  FROM (
+    SELECT w.id, bm25(kb_chunks_fts) AS keyword_rank
+    FROM kb_chunks_fts
+    CROSS JOIN kb_chunks w INDEXED BY idx_kb_chunks_workspace ON w.id = kb_chunks_fts.rowid
+    WHERE kb_chunks_fts MATCH ? AND w.workspace_id = ?
+    ORDER BY keyword_rank
+    LIMIT 100
+  ) best
+  CROSS JOIN kb_chunks c ON c.id = best.id
   CROSS JOIN kb_documents d ON d.id = c.document_id
-  WHERE kb_chunks_fts MATCH ? AND c.workspace_id = ?
-  ORDER BY keyword_rank
-  LIMIT 100`;
+  ORDER BY best.keyword_rank`;
 
 export function hybridSearch(options: {
   workspaceId: string;
@@ -144,7 +164,7 @@ export function hybridSearch(options: {
 }): RetrievalChunk[] {
   const { workspaceId, question, scopes = [], queryEmbedding, topK = 8 } = options;
   const keywordScores = new Map<number, { rank: number; row: JoinedChunkRow }>();
-  const vectorScores = new Map<number, { rank: number; distance: number; row: JoinedChunkRow }>();
+  const vectorScores = new Map<number, { rank: number; similarity: number }>();
 
   const fts = ftsQuery(question);
   if (fts) {
@@ -164,61 +184,50 @@ export function hybridSearch(options: {
   }
 
   if (queryEmbedding && queryEmbedding.length > 0) {
-    const rows = db
-      .prepare(
-        `SELECT c.id, c.document_id, c.text, c.meta, c.embedding, c.dim,
-                d.title, d.source_url, d.source_type, d.tags, d.file_id
-         FROM kb_chunks c
-         JOIN kb_documents d ON d.id = c.document_id
-         WHERE c.workspace_id = ? AND c.embedding IS NOT NULL AND c.dim = ?`,
-      )
-      .all(workspaceId, queryEmbedding.length) as unknown as JoinedChunkRow[];
-
-    const scored: { row: JoinedChunkRow; distance: number }[] = [];
-    for (const row of rows) {
-      if (!row.embedding) continue;
-      if (!scopesMatch(safeJson<string[]>(row.tags, []), scopes)) continue;
-      const distance = cosineSimilarity(queryEmbedding, blobToVector(row.embedding));
-      if (distance > 0.02) scored.push({ row, distance });
-    }
-    scored.sort((a, b) => b.distance - a.distance);
-    scored.slice(0, 100).forEach((item, index) => {
-      vectorScores.set(item.row.id, { rank: index + 1, distance: item.distance, row: item.row });
+    nearestChunks({
+      workspaceId,
+      query: queryEmbedding,
+      documents: scopes.length ? documentsInScope(workspaceId, scopes) : null,
+      limit: 100,
+      above: 0.02,
+    }).forEach((match, index) => {
+      vectorScores.set(match.chunkId, { rank: index + 1, similarity: match.similarity });
     });
   }
 
-  const fused = new Map<number, { score: number; row: JoinedChunkRow; vector?: number; keyword?: number }>();
+  const fused = new Map<number, { score: number; vector?: number; keyword?: number }>();
   const K = 60;
   for (const [id, entry] of keywordScores) {
-    const current = fused.get(id) ?? { score: 0, row: entry.row };
-    current.score += 0.9 / (K + entry.rank);
-    current.keyword = entry.rank;
-    fused.set(id, current);
+    fused.set(id, { score: 0.9 / (K + entry.rank), keyword: entry.rank });
   }
   for (const [id, entry] of vectorScores) {
-    const current = fused.get(id) ?? { score: 0, row: entry.row };
+    const current = fused.get(id) ?? { score: 0 };
     current.score += 1 / (K + entry.rank);
-    current.vector = entry.distance;
+    current.vector = entry.similarity;
     fused.set(id, current);
   }
 
-  return [...fused.values()]
-    .sort((a, b) => b.score - a.score)
+  return [...fused]
+    .sort(([, a], [, b]) => b.score - a.score)
     .slice(0, topK)
-    .map((entry) => ({
-      chunkId: entry.row.id,
-      documentId: entry.row.document_id,
-      title: entry.row.title,
-      sourceUrl: entry.row.source_url,
-      sourceType: entry.row.source_type,
-      tags: safeJson<string[]>(entry.row.tags, []),
-      hasFile: Boolean(entry.row.file_id),
-      text: entry.row.text,
-      meta: safeJson<ChunkMeta>(entry.row.meta, {}),
-      score: entry.score,
-      vectorScore: entry.vector,
-      keywordRank: entry.keyword,
-    }));
+    .flatMap(([id, entry]) => {
+      const row = keywordScores.get(id)?.row ?? chunkRow(id);
+      if (!row) return [];
+      return {
+        chunkId: row.id,
+        documentId: row.document_id,
+        title: row.title,
+        sourceUrl: row.source_url,
+        sourceType: row.source_type,
+        tags: safeJson<string[]>(row.tags, []),
+        hasFile: Boolean(row.file_id),
+        text: row.text,
+        meta: safeJson<ChunkMeta>(row.meta, {}),
+        score: entry.score,
+        vectorScore: entry.vector,
+        keywordRank: entry.keyword,
+      };
+    });
 }
 
 export function formatTimestamp(seconds?: number): string {
