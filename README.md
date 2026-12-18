@@ -34,7 +34,7 @@ Accord is built for a VPS or home server: SQLite is the only database, and chat 
 - Scheduled SQLite backups with retention, admin backup download, and a CLI restore path
 - Optional message retention (off = perpetual) and optional PII redaction before AI prompts
 - Full workspace deletion with typed-name confirmation and database compaction; backups remain separate
-- Editable composers with formatting, emoji, and an @-mention picker
+- Editable composers with formatting, emoji, and an @-mention picker. Unsent text is kept in the browser until it is sent or the member signs out
 - Edit/delete your own messages; admins can edit published AI responses. A hover/right-click menu exposes message actions
 - Markdown rendering for messages and AI answers: headings, lists, quotes, links, inline code, and fenced code blocks with copy buttons
 - File attachments stored on the server, readable by anyone who can read the channel, with per-file and per-user limits
@@ -296,6 +296,14 @@ Keys are encrypted with AES-256-GCM using `ACCORD_SECRET` (or a generated `data/
 9. The answer is posted as a thread reply. Attribution follows **Settings → Guardrails**:
    - `Post as the approving admin, tagged “via Accord AI”` (default)
    - `Post as Accord AI, tagged “Approved by <admin>”`
+
+While a member types in a question channel, approved answers to similar questions are suggested above the message box. This compares words, so it is instant and uses no AI tokens. It only offers answers from channels the member can read and, in a channel with KB tags, answers with a matching tag.
+
+Open questions show members how far they have come: preparing an answer, waiting for staff to check, or waiting for staff to answer. The draft itself stays hidden.
+
+Reviewers are reminded about questions that stay open longer than **Guardrails → Remind staff about waiting questions** (default 4 hours, 0 turns it off). Reminders repeat daily for up to two weeks and follow each reviewer's email and push choices for drafts.
+
+**Settings → Quality** lists questions the AI could not answer well: rejected drafts, answers that used no class material or were marked not helpful, and AI errors. Admins get an in-app notification once a week when there are any.
 
 If drafting fails, reviewers are notified (at most once an hour) and the question waits under **AI triage → Failed** until it is answered or resolved.
 

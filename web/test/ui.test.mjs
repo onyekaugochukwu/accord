@@ -153,6 +153,8 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await page.locator('.chan-title ::-p-text(questions)').wait();
     await send(page, 'When is the module deadline?');
 
+    await see(page, 'Waiting for staff to check');
+    await look(page, 'phone-waiting');
     await teacher.locator('.rail-btn .rail-dot').wait();
     await teacher.locator('.rail-btn[title="AI triage"]').click();
     await press(teacher, 'Claim & open');
@@ -163,9 +165,19 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await page.locator('.msg-citations, ::-p-text(1 reply)').wait();
     await look(page, 'phone-answered');
 
+    await see(page, 'Answered');
+    await page.locator('.composer-input').click();
+    await page.keyboard.type('when is the module deadline');
+    await page.locator('.similar-answers summary').click();
+    await see(page, 'Open the conversation');
+    await look(page, 'phone-similar-answer');
+    await page.locator('.anonymous-toggle input').click();
+
     await page.reload();
     await page.locator('.composer-input').wait();
     assert.equal(await page.$('.modal'), null, 'the welcome appears once');
+    assert.equal(await page.$eval('.composer-input', (node) => node.value), 'when is the module deadline');
+    assert.equal(await page.$eval('.anonymous-toggle input', (node) => node.checked), true, 'still anonymous');
   });
 
   test('someone with a temporary password chooses their own first', async () => {
@@ -243,10 +255,14 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await see(teacher, 'there is no such group');
     await look(teacher, 'laptop-import');
 
-    const row = await teacher.evaluateHandle(() =>
-      [...document.querySelectorAll('.modal .btn-danger-ghost')].map((b) => b.parentElement).find((r) => r.textContent.includes('Ivy Import')),
-    );
-    await (await row.$('.btn-danger-ghost')).click();
+    await type(teacher, '.member-search input', 'ivy');
+    await teacher.waitForFunction(() => document.querySelectorAll('.member-admin-row').length === 1);
+    await teacher.locator('.member-admin-row .msg-menu-wrap > button').click();
+    await look(teacher, 'laptop-member-menu');
+    await teacher.keyboard.press('Escape');
+    await teacher.waitForFunction(() => !document.querySelector('.modal .msg-menu') && document.querySelector('.member-search'));
+    await teacher.locator('.member-admin-row .msg-menu-wrap > button').click();
+    await press(teacher, 'Delete account', '.msg-menu button');
     await type(teacher, '.danger-zone .field input', 'Ivy Import');
     await look(teacher, 'laptop-delete');
     await press(teacher, 'Delete account', '.danger-zone button');
@@ -267,6 +283,15 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await press(teacher, 'Add to knowledge base');
     await teacher.waitForFunction(() => !document.querySelector('.kb-extract-preview'));
     await look(teacher, 'laptop-library');
+    await teacher.keyboard.press('Escape');
+  });
+
+  test('an admin sees what the AI could not answer', async () => {
+    await teacher.locator('button.side-head-name').click();
+    await press(teacher, 'Quality', '.settings-nav button');
+    await teacher.locator('.gaps-head').wait();
+    await look(teacher, 'laptop-gaps');
+    await teacher.keyboard.press('Escape');
   });
 
   test('the second sign-in step opens after single sign-on', async () => {

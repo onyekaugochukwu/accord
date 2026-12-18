@@ -175,6 +175,10 @@ test('a threaded reply marks an open question answered', () => {
     `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
      VALUES (?,?,?,?,?,'member',?,?)`,
   ).run('test-user', workspaceId, 'test-user@example.com', 'Test User', '*', '#1264a3,#0b4f80', now());
+  db.prepare(
+    `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+     VALUES ('test-helper',?,'test-helper@example.com','Test Helper','*','member','',?)`,
+  ).run(workspaceId, now());
   const workspace = db.prepare('SELECT * FROM workspaces WHERE id=?').get(workspaceId) as {
     id: string;
     name: string;
@@ -188,7 +192,7 @@ test('a threaded reply marks an open question answered', () => {
     assert.equal(parent.questionState, 'open');
     insertMessage({
       channelId,
-      userId: 'test-user',
+      userId: 'test-helper',
       body: 'Use the portal.',
       threadParentId: parent.id,
     });

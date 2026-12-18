@@ -504,6 +504,8 @@ addColumn('channel_members', 'can_invite', 'INTEGER NOT NULL DEFAULT 0');
 // Only an invitation opens a private channel. Other rows just remember what someone has read. Rows
 // from before this column existed mixed the two, so private channels start with no one invited.
 addColumn('channel_members', 'invited', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('messages', 'reminded_at', 'INTEGER');
+addColumn('workspaces', 'gaps_reported_at', 'INTEGER');
 addColumn('message_attachments', 'file_id', 'TEXT');
 addColumn('kb_documents', 'file_id', 'TEXT');
 db.exec(`
@@ -646,6 +648,8 @@ export interface WorkspaceSettings {
   theme: 'light' | 'dark' | 'system';
   broadcastMentionPermission: 'admins' | 'moderators' | 'members';
   draftWithoutTag: boolean;
+  /** 0 turns reminders off. */
+  reviewReminderHours: number;
 }
 
 export const defaultSettings: WorkspaceSettings = {
@@ -674,6 +678,7 @@ export const defaultSettings: WorkspaceSettings = {
   theme: 'system',
   broadcastMentionPermission: 'admins',
   draftWithoutTag: true,
+  reviewReminderHours: 4,
 };
 
 const workspaceContext = new AsyncLocalStorage<WorkspaceRow>();

@@ -30,6 +30,7 @@ import { NotificationsModal } from './NotificationsModal';
 import { PinsModal } from './PinsModal';
 import { ScheduleAnnouncementModal } from './ScheduleAnnouncementModal';
 import { EventsModal } from './EventsModal';
+import { forgetUnsent } from '../lib/drafts';
 import { markWelcomed, shouldWelcome, WelcomeModal } from './WelcomeModal';
 
 const DEFAULT_SETTINGS: WorkspaceSettings = {
@@ -57,6 +58,7 @@ const DEFAULT_SETTINGS: WorkspaceSettings = {
   theme: 'system',
   broadcastMentionPermission: 'admins',
   draftWithoutTag: true,
+  reviewReminderHours: 4,
 };
 
 interface InstallPromptEvent extends Event {
@@ -597,6 +599,14 @@ export function Workspace({
       );
     };
 
+    const onQuestionStage = ({ messageId, stage }: { messageId: string; stage: Message['questionStage'] }) => {
+      const apply = (message: Message) => ({ ...message, questionStage: stage });
+      setMessages((current) => updateMessageInList(current, messageId, apply));
+      setThread((current) =>
+        current?.parent.id === messageId ? { ...current, parent: apply(current.parent) } : current,
+      );
+    };
+
     const onFeedbackUpdate = (payload: {
       messageId: string;
       helpful: number;
@@ -692,6 +702,7 @@ export function Workspace({
     socket.on('answered:question', onAnswered);
     socket.on('notification:new', onNotification);
     socket.on('question:update', onQuestionUpdate);
+    socket.on('question:stage', onQuestionStage);
     socket.on('feedback:update', onFeedbackUpdate);
     socket.on('announcement:ack', onAnnouncementAck);
     socket.on('pin:update', onPinUpdate);
@@ -717,6 +728,7 @@ export function Workspace({
       socket.off('answered:question', onAnswered);
       socket.off('notification:new', onNotification);
       socket.off('question:update', onQuestionUpdate);
+      socket.off('question:stage', onQuestionStage);
       socket.off('feedback:update', onFeedbackUpdate);
       socket.off('announcement:ack', onAnnouncementAck);
       socket.off('pin:update', onPinUpdate);
@@ -1004,6 +1016,7 @@ export function Workspace({
 
   async function logout() {
     try {
+      forgetUnsent();
       await api('/logout', { method: 'POST' });
     } catch {
     }
@@ -1105,6 +1118,7 @@ export function Workspace({
           onOpenPins={() => setModal({ type: 'pins' })}
           onOpenSchedule={() => setModal({ type: 'schedule' })}
           canBroadcast={canBroadcast}
+          onJump={jumpTo}
           unreadNotifications={unreadNotifications}
           onOpenNotifications={() => setModal({ type: 'notifications' })}
           pinsVersion={pinsVersion}
@@ -1155,6 +1169,10 @@ export function Workspace({
 
       {modal?.type === 'settings' ? (
         <SettingsModal
+          onJump={(channelId, messageId) => {
+            setModal(null);
+            jumpTo(channelId, messageId);
+          }}
           me={meState}
           workspace={workspace}
           settings={settings}

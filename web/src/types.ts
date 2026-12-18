@@ -93,6 +93,7 @@ export interface Message {
   replyCount: number;
   lastReplyAt: number | null;
   questionState: 'open' | 'answered' | 'resolved' | null;
+  questionStage?: 'drafting' | 'review' | 'staff' | null;
   questionResolvedAt: number | null;
   anonymous: boolean;
   pinned: boolean;
@@ -158,6 +159,7 @@ export interface WorkspaceSettings {
   theme?: 'light' | 'dark' | 'system';
   broadcastMentionPermission: 'admins' | 'moderators' | 'members';
   draftWithoutTag: boolean;
+  reviewReminderHours: number;
 }
 
 export interface WorkspaceInfo {
@@ -312,6 +314,15 @@ export interface OpenQuestion {
   questionState: string;
   replyCount: number;
   draftStatus: string | null;
+}
+
+export interface AnswerGap {
+  questionMessageId: string;
+  channelId: string;
+  channelName: string;
+  question: string;
+  reason: 'rejected' | 'not_helpful' | 'no_source' | 'failed';
+  createdAt: number;
 }
 
 export interface QualityStats {

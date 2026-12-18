@@ -913,6 +913,15 @@ Object.assign(fr, { 'settings.saveBroadcast': 'Enregistrer les permissions de me
 Object.assign(ar, { 'settings.saveBroadcast': 'حفظ أذونات الإشارات', 'settings.broadcastSaved': 'تم حفظ أذونات الإشارات.' });
 
 Object.assign(en, {
+  'message.openQuestion': 'Open question',
+  'message.answered': 'Answered',
+  'message.resolved': 'Resolved',
+  'message.stage.drafting': 'Preparing an answer',
+  'message.stage.review': 'Waiting for staff to check',
+  'message.stage.staff': 'Waiting for staff to answer',
+  'similar.title': 'This may already be answered',
+  'similar.hide': 'Hide suggestions',
+  'similar.open': 'Open the conversation',
   'auth.username': 'Username',
   'auth.usernameOptional': 'Username (optional)',
   'auth.usernameHelp': 'Others mention you with it, like @sam. Leave it empty to get one from your name.',
@@ -943,6 +952,15 @@ Object.assign(en, {
   'channel.stillInGroup': '{name} still has access through a group. Remove them from the group as well.',
 });
 Object.assign(es, {
+  'message.openQuestion': 'Pregunta abierta',
+  'message.answered': 'Respondida',
+  'message.resolved': 'Resuelta',
+  'message.stage.drafting': 'Preparando una respuesta',
+  'message.stage.review': 'A la espera de revisión del personal',
+  'message.stage.staff': 'A la espera de respuesta del personal',
+  'similar.title': 'Puede que ya tenga respuesta',
+  'similar.hide': 'Ocultar sugerencias',
+  'similar.open': 'Abrir la conversación',
   'auth.username': 'Nombre de usuario',
   'auth.usernameOptional': 'Nombre de usuario (opcional)',
   'auth.usernameHelp': 'Otros te mencionan con él, como @sam. Déjalo vacío para crear uno a partir de tu nombre.',
@@ -973,6 +991,15 @@ Object.assign(es, {
   'channel.stillInGroup': '{name} sigue teniendo acceso mediante un grupo. Quítalo también del grupo.',
 });
 Object.assign(fr, {
+  'message.openQuestion': 'Question ouverte',
+  'message.answered': 'Répondue',
+  'message.resolved': 'Résolue',
+  'message.stage.drafting': 'Réponse en préparation',
+  'message.stage.review': 'En attente de vérification par l’équipe',
+  'message.stage.staff': 'En attente de réponse de l’équipe',
+  'similar.title': 'Cette question a peut-être déjà une réponse',
+  'similar.hide': 'Masquer les suggestions',
+  'similar.open': 'Ouvrir la conversation',
   'auth.username': 'Nom d’utilisateur',
   'auth.usernameOptional': 'Nom d’utilisateur (facultatif)',
   'auth.usernameHelp': 'Les autres vous mentionnent ainsi, par exemple @sam. Laissez vide pour en créer un à partir de votre nom.',
@@ -1003,6 +1030,15 @@ Object.assign(fr, {
   'channel.stillInGroup': '{name} a toujours accès par un groupe. Retirez aussi cette personne du groupe.',
 });
 Object.assign(ar, {
+  'message.openQuestion': 'سؤال مفتوح',
+  'message.answered': 'تمت الإجابة',
+  'message.resolved': 'تم الحل',
+  'message.stage.drafting': 'يجري إعداد الإجابة',
+  'message.stage.review': 'بانتظار مراجعة الطاقم',
+  'message.stage.staff': 'بانتظار إجابة الطاقم',
+  'similar.title': 'قد تكون الإجابة موجودة بالفعل',
+  'similar.hide': 'إخفاء الاقتراحات',
+  'similar.open': 'فتح المحادثة',
   'auth.username': 'اسم المستخدم',
   'auth.usernameOptional': 'اسم المستخدم (اختياري)',
   'auth.usernameHelp': 'يشير إليك الآخرون به، مثل ‎@sam. اتركه فارغًا لإنشاء اسم من اسمك.',

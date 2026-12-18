@@ -5,6 +5,7 @@ import type {
   AuditEntry,
   ProviderSummary,
   ProvidersMap,
+  AnswerGap,
   QualityStats,
   Group,
   AiEval,
@@ -429,6 +430,17 @@ function RulesTab({
           <small className="muted">An admin’s claim expires after this, so another admin can take over.</small>
         </label>
         <label className="field">
+          <span>Remind staff about waiting questions after (hours)</span>
+          <input
+            type="number"
+            min={0}
+            max={168}
+            value={form.reviewReminderHours}
+            onChange={(event) => update('reviewReminderHours', Number(event.target.value))}
+          />
+          <small className="muted">Repeats daily while a question stays open. 0 turns reminders off.</small>
+        </label>
+        <label className="field">
           <span>Invite code expires</span>
           <input
             type="datetime-local"
@@ -622,6 +634,61 @@ function RulesTab({
   );
 }
 
+interface RowAction {
+  label: string;
+  danger?: boolean;
+  run: () => void;
+}
+
+function RowMenu({ label, actions }: { label: string; actions: (RowAction | false | undefined)[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  return (
+    <div
+      className="msg-menu-wrap"
+      ref={ref}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        // Closes this menu only, not the settings window around it.
+        event.stopPropagation();
+        setOpen(false);
+      }}
+    >
+      <button className="icon-btn" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="more" size={17} />
+      </button>
+      {open ? (
+        <div className="msg-menu">
+          {actions.map((action) =>
+            action ? (
+              <button
+                key={action.label}
+                className={action.danger ? 'danger' : ''}
+                onClick={() => {
+                  setOpen(false);
+                  action.run();
+                }}
+              >
+                {action.label}
+              </button>
+            ) : null,
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function MembersTab({
   me,
   onMembersChanged,
@@ -647,6 +714,7 @@ function MembersTab({
   } | null>(null);
   const [canEmail, setCanEmail] = useState(false);
   const [sendWelcome, setSendWelcome] = useState(true);
+  const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<User | null>(null);
   const [confirmName, setConfirmName] = useState('');
   const [deleteMessages, setDeleteMessages] = useState(false);
@@ -791,16 +859,63 @@ function MembersTab({
     await updateUser(user, { newPassword: next });
   }
 
+  const deleteForm = deleting ? (
+    <form className="rules-box danger-zone" onSubmit={deleteUser}>
+      <h4>Delete {deleting.name}’s account</h4>
+      <p className="muted small">
+        This cannot be undone. It removes their name, email, and sign-in. Their messages stay, shown as “Deleted
+        member”, unless you tick the box. Approved AI answers stay in the library, and existing backups still
+        contain the account until they expire.
+      </p>
+      <label className="check-row">
+        <input type="checkbox" checked={deleteMessages} onChange={(event) => setDeleteMessages(event.target.checked)} />
+        <span>
+          <strong>Also delete every message and file they posted</strong>
+          <small>Includes their direct messages.</small>
+        </span>
+      </label>
+      <label className="field">
+        <span>Type “{deleting.name}” to confirm</span>
+        <input value={confirmName} onChange={(event) => setConfirmName(event.target.value)} autoFocus />
+      </label>
+      {error ? <div className="form-error">{error}</div> : null}
+      <div className="form-actions">
+        <button type="button" className="btn btn-ghost" onClick={() => setDeleting(null)}>
+          Cancel
+        </button>
+        <button className="btn btn-danger-ghost" disabled={busy || confirmName.trim() !== deleting.name.trim()}>
+          Delete account
+        </button>
+      </div>
+    </form>
+  ) : null;
+
+  const term = search.trim().toLowerCase();
+  const shown = users.filter((user) => `${user.name} @${user.username} ${user.email}`.toLowerCase().includes(term));
+
   return (
     <div className="stack">
+      <div className="member-search">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by name, username, or email"
+          aria-label="Search members"
+        />
+        <span className="muted small">{term ? `${shown.length} of ${users.length}` : `${users.length} members`}</span>
+      </div>
       <div className="member-admin-list">
-        {users.map((user) => (
-          <div className="member-admin-row" key={user.id}>
+        {!shown.length && term ? <p className="muted small member-none">No one matches “{search.trim()}”.</p> : null}
+        {shown.map((user) => (
+          <Fragment key={user.id}>
+          <div className="member-admin-row">
             <Avatar name={user.name} avatar={user.avatar} size={32} />
             <div className="member-admin-meta">
               <div>
                 {user.name} <span className="handle">@{user.username}</span>{user.id === me.id ? ' (you)' : ''}
                 {user.emailVerified === false ? <span className="email-unverified">unverified</span> : null}
+                {user.disabled ? <span className="email-unverified">disabled</span> : null}
               </div>
               <div className="muted small">{user.email}</div>
             </div>
@@ -813,81 +928,40 @@ function MembersTab({
               <option value="moderator">Moderator</option>
               <option value="member">Member</option>
             </select>
-            <button className="btn btn-ghost btn-small" onClick={() => void changeUsername(user)}>
-              Username
-            </button>
-            <button className="btn btn-ghost btn-small" onClick={() => void resetPassword(user)}>
-              Reset password
-            </button>
-            <button
-              className="btn btn-ghost btn-small"
-              disabled={user.id === me.id}
-              onClick={() => void updateUser(user, { disabled: !user.disabled })}
-            >
-              {user.disabled ? 'Enable' : 'Disable'}
-            </button>
-            {user.emailVerified === false ? (
-              <button className="btn btn-ghost btn-small" onClick={() => void updateUser(user, { emailVerified: true })}>
-                Verify email
-              </button>
-            ) : null}
-            {user.mfaEnabled ? (
-              <button className="btn btn-ghost btn-small" onClick={() => void updateUser(user, { resetMfa: true })}>
-                Reset 2FA
-              </button>
-            ) : null}
-            {canEmail && user.id !== me.id && !user.disabled ? (
-              <button className="btn btn-ghost btn-small" onClick={() => void emailLink(user)}>
-                Email sign-in link
-              </button>
-            ) : null}
-            {user.id !== me.id ? (
-              <button
-                className="btn btn-danger-ghost btn-small"
-                onClick={() => {
-                  setDeleting(user);
-                  setConfirmName('');
-                  setDeleteMessages(false);
-                  setError('');
-                }}
-              >
-                Delete
-              </button>
-            ) : null}
+            <RowMenu
+              label={`Actions for ${user.name}`}
+              actions={[
+                { label: 'Change username', run: () => void changeUsername(user) },
+                { label: 'Reset password', run: () => void resetPassword(user) },
+                user.emailVerified === false && {
+                  label: 'Mark email as verified',
+                  run: () => void updateUser(user, { emailVerified: true }),
+                },
+                user.mfaEnabled && { label: 'Reset 2FA', run: () => void updateUser(user, { resetMfa: true }) },
+                canEmail &&
+                  user.id !== me.id &&
+                  !user.disabled && { label: 'Email sign-in link', run: () => void emailLink(user) },
+                user.id !== me.id && {
+                  label: user.disabled ? 'Enable account' : 'Disable account',
+                  run: () => void updateUser(user, { disabled: !user.disabled }),
+                },
+                user.id !== me.id && {
+                  label: 'Delete account…',
+                  danger: true,
+                  run: () => {
+                    setDeleting(user);
+                    setConfirmName('');
+                    setDeleteMessages(false);
+                    setError('');
+                  },
+                },
+              ]}
+            />
           </div>
+          {deleting?.id === user.id ? deleteForm : null}
+          </Fragment>
         ))}
       </div>
-
-      {deleting ? (
-        <form className="rules-box danger-zone" onSubmit={deleteUser}>
-          <h4>Delete {deleting.name}’s account</h4>
-          <p className="muted small">
-            This cannot be undone. It removes their name, email, and sign-in. Their messages stay, shown as “Deleted
-            member”, unless you tick the box. Approved AI answers stay in the library, and existing backups still
-            contain the account until they expire.
-          </p>
-          <label className="check-row">
-            <input type="checkbox" checked={deleteMessages} onChange={(event) => setDeleteMessages(event.target.checked)} />
-            <span>
-              <strong>Also delete every message and file they posted</strong>
-              <small>Includes their direct messages.</small>
-            </span>
-          </label>
-          <label className="field">
-            <span>Type “{deleting.name}” to confirm</span>
-            <input value={confirmName} onChange={(event) => setConfirmName(event.target.value)} autoFocus />
-          </label>
-          {error ? <div className="form-error">{error}</div> : null}
-          <div className="form-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => setDeleting(null)}>
-              Cancel
-            </button>
-            <button className="btn btn-danger-ghost" disabled={busy || confirmName.trim() !== deleting.name.trim()}>
-              Delete account
-            </button>
-          </div>
-        </form>
-      ) : null}
 
       <form className="member-create" onSubmit={create}>
         <h4>Add a member</h4>
@@ -2168,7 +2242,70 @@ function ProfileTab({
 
 
 
-function QualityTab() {
+const GAP_REASONS: Record<AnswerGap['reason'], string> = {
+  no_source: 'No class material used',
+  rejected: 'Draft rejected',
+  not_helpful: 'Marked not helpful',
+  failed: 'AI error',
+};
+
+function AnswerGaps({ onJump }: { onJump: (channelId: string, messageId: string) => void }) {
+  const [days, setDays] = useState(7);
+  const [gaps, setGaps] = useState<AnswerGap[] | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ gaps: AnswerGap[] }>(`/admin/gaps?days=${days}`)
+      .then((result) => {
+        if (cancelled) return;
+        setGaps(result.gaps);
+        setError('');
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [days]);
+
+  return (
+    <div className="rules-box">
+      <div className="gaps-head">
+        <h4>What the AI could not answer well</h4>
+        <select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Period">
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+          <option value={90}>Last 90 days</option>
+        </select>
+      </div>
+      <p className="muted small">
+        Add class materials that answer these to the knowledge base. “AI error” means the provider failed, not that
+        material is missing.
+      </p>
+      {error ? <div className="form-error">{error}</div> : null}
+      {gaps?.length ? (
+        <ul className="gap-list">
+          {gaps.map((gap) => (
+            <li key={gap.questionMessageId}>
+              <button className="link-btn" onClick={() => onJump(gap.channelId, gap.questionMessageId)}>
+                {gap.question}
+              </button>
+              <span className="muted small">
+                {GAP_REASONS[gap.reason]} · #{gap.channelName} · {fmtRelative(gap.createdAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : gaps ? (
+        <p className="small">Nothing in this period.</p>
+      ) : null}
+    </div>
+  );
+}
+
+function QualityTab({ onJump }: { onJump: (channelId: string, messageId: string) => void }) {
   const [stats, setStats] = useState<QualityStats | null>(null);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -2211,6 +2348,7 @@ function QualityTab() {
         <div className="metric-card"><span>Helpful feedback</span><strong>{stats.feedback.helpful}</strong></div>
         <div className="metric-card"><span>Not helpful</span><strong>{stats.feedback.notHelpful}</strong></div>
       </div>
+      <AnswerGaps onJump={onJump} />
       <p className="muted small">
         Feedback totals cover all published AI answers. Negative feedback is a useful signal to add missing
         knowledge-base material.
@@ -2933,7 +3071,9 @@ export function SettingsModal({
   onMeUpdated,
   onMembersChanged,
   initialTab,
+  onJump,
 }: {
+  onJump: (channelId: string, messageId: string) => void;
   me: User;
   workspace: WorkspaceInfo;
   settings: WorkspaceSettings;
@@ -3057,7 +3197,7 @@ export function SettingsModal({
 
           {tab === 'email' && isAdmin ? <EmailTab me={me} onNotice={onNotice} /> : null}
 
-          {tab === 'quality' && isAdmin ? <QualityTab /> : null}
+          {tab === 'quality' && isAdmin ? <QualityTab onJump={onJump} /> : null}
 
           {tab === 'evals' && isAdmin ? <EvalsTab onNotice={onNotice} /> : null}
 

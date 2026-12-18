@@ -93,7 +93,7 @@ export function NotificationsModal({
                   {fmtRelative(item.createdAt)}
                 </span>
               </span>
-              {item.kind === 'ai_draft' || item.kind === 'question' ? (
+              {['ai_draft', 'question', 'question_waiting', 'ai_gaps'].includes(item.kind) ? (
                 <Icon name="inbox" size={16} />
               ) : null}
             </button>

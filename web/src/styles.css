@@ -613,7 +613,8 @@ a:hover { text-decoration: underline; }
 .saved-note { display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-size: 12px; font-weight: 700; }
 .test-result { margin-top: 9px; font-size: 12px; background: #f7f7f8; border-radius: 6px; padding: 7px 9px; line-height: 1.5; }
 .rules-box { border: 1px solid var(--border); border-radius: 9px; padding: 13px; display: flex; flex-direction: column; gap: 9px; }
-.member-admin-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.member-admin-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; }
+.member-admin-list .danger-zone { margin: 10px; }
 .member-admin-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #efefef; }
 .member-admin-row:last-child { border-bottom: 0; }
 .member-admin-meta { flex: 1; min-width: 0; }
@@ -1260,3 +1261,17 @@ html[data-theme="dark"] .composer-broadcast-warning.denied { background: #3a1d1d
 .access-row .muted { margin-inline-start: auto; }
 .handle { color: var(--muted); font-size: 12px; font-weight: 400; }
 .sidebar .handle { color: inherit; opacity: 0.7; }
+
+/* ---------------- member search, answer gaps, similar answers ---------------- */
+.member-search { display: flex; align-items: center; gap: 10px; }
+.member-search input { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 14px; }
+.member-none { padding: 12px; }
+.gaps-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gap-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.gap-list li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.gap-list .link-btn { text-align: start; }
+.similar-answers { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; max-height: 40vh; overflow-y: auto; font-size: 14px; }
+.similar-head { display: flex; align-items: center; justify-content: space-between; }
+.similar-answers details { padding: 5px 0; }
+.similar-answers summary { cursor: pointer; }
+.similar-answers .msg-text { margin: 6px 0; }

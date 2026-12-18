@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { requireAuth, type AuthedRequest } from '../auth.js';
-import { db, type ChannelRow } from '../db.js';
-import { asyncHandler } from '../http.js';
+import { z } from 'zod';
+import { db, getChannel } from '../db.js';
+import { asyncHandler, parse } from '../http.js';
+import { rankSimilar } from '../similar.js';
 import type { Citation } from '../ai/draft.js';
-import { safeJson, snippet } from '../util.js';
-import { accessibleChannelIds } from '../access.js';
+import { HttpError, safeJson, snippet } from '../util.js';
+import { accessibleChannelIds, canAccessChannel } from '../access.js';
 
 export const searchRouter = Router();
 searchRouter.use(requireAuth);
@@ -123,6 +125,62 @@ searchRouter.get(
     }));
 
     res.json({ messages, answers });
+  }),
+);
+
+const similarSchema = z.object({ text: z.string().max(1000) });
+
+// A POST, so what someone is still typing does not end up in server logs.
+searchRouter.post(
+  '/channels/:id/similar',
+  asyncHandler(async (req, res) => {
+    const user = (req as AuthedRequest).user!;
+    const channel = getChannel(String(req.params.id));
+    if (!channel || channel.workspace_id !== user.workspaceId || !canAccessChannel(channel, user.id)) {
+      throw new HttpError(404, 'Channel not found');
+    }
+    const { text } = parse(similarSchema, req.body);
+    if (!channel.is_questions) {
+      res.json({ answers: [] });
+      return;
+    }
+    const channelIds = accessibleChannelIds(user.workspaceId, user.id);
+    const rows = db
+      .prepare(
+        `SELECT aa.id, aa.question_text AS question, aa.tags FROM approved_answers aa
+         LEFT JOIN messages am ON am.id = aa.answer_message_id
+         WHERE aa.workspace_id=? AND aa.channel_id IN (${channelIds.map(() => '?').join(',')})
+           AND (am.id IS NULL OR am.deleted_at IS NULL)
+         ORDER BY aa.approved_at DESC LIMIT 2000`,
+      )
+      .all(user.workspaceId, ...channelIds) as { id: string; question: string; tags: string }[];
+    // As for AI drafts, one cohort's answers are not offered to another.
+    const scopes = safeJson<string[]>(channel.kb_scopes, []);
+    const usable = rows.filter(
+      (row) => !scopes.length || safeJson<string[]>(row.tags, []).some((tag) => scopes.includes(tag)),
+    );
+    const load = db.prepare(
+      'SELECT id, channel_id, question_message_id, question_text, answer_text, approved_at FROM approved_answers WHERE id=?',
+    );
+    const answers = rankSimilar(text, usable).map(({ id }) => {
+      const row = load.get(id) as {
+        id: string;
+        channel_id: string;
+        question_message_id: string;
+        question_text: string;
+        answer_text: string;
+        approved_at: number;
+      };
+      return {
+        id: row.id,
+        channelId: row.channel_id,
+        questionMessageId: row.question_message_id,
+        question: row.question_text,
+        answer: row.answer_text,
+        approvedAt: row.approved_at,
+      };
+    });
+    res.json({ answers });
   }),
 );
 

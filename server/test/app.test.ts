@@ -310,6 +310,45 @@ test('questions need no tag to get a draft, and failures are shown to staff', as
   await ok(admin, 'PATCH', '/admin/settings', { draftWithoutTag: true });
 });
 
+test('a student sees how far a question has come, and is offered the approved answer next time', async () => {
+  const group = (await ok(admin, 'POST', '/admin/groups', { name: 'Hidden cohort' })).group;
+  const hidden = (await ok(admin, 'POST', '/channels', { name: 'hidden-questions', isPrivate: true, isQuestions: true, groupIds: [group.id] })).channel.id;
+  const lee = await signUp('Lee Twelve', 'lee@example.test');
+  const stage = async (id: string) =>
+    (await ok(lee.cookie, 'GET', `/channels/${questions}/messages`)).messages.find((m: { id: string }) => m.id === id);
+  const similar = async (text: string, cookie = lee.cookie, channel = questions) =>
+    (await ok(cookie, 'POST', `/channels/${channel}/similar`, { text })).answers as { question: string; answer: string }[];
+  const draftFor = (id: string) =>
+    until(async () => ((await ok(admin, 'GET', '/admin/drafts?status=active')).drafts as any[]).find((d) => d.questionMessageId === id && d.status === 'ready'));
+  const answer = async (id: string, text: string) => {
+    const draft = await draftFor(id);
+    await ok(admin, 'POST', `/admin/drafts/${draft.id}/claim`);
+    await ok(admin, 'POST', `/admin/drafts/${draft.id}/approve`, { text });
+  };
+
+  const id = (await ok(lee.cookie, 'POST', `/channels/${questions}/messages`, { body: 'Where do I hand in the chemistry lab report?' })).message.id;
+  await draftFor(id);
+  assert.equal((await stage(id)).questionStage, 'review');
+  assert.doesNotMatch(JSON.stringify(await stage(id)), /Demo draft/);
+  await ok(lee.cookie, 'POST', `/channels/${questions}/messages`, { body: 'It is for group 2.', threadParentId: id });
+  assert.equal((await stage(id)).questionState, 'open', 'adding to your own question does not answer it');
+  await answer(id, 'In the blue box outside room 4.');
+  assert.equal((await stage(id)).questionState, 'answered');
+
+  assert.equal((await similar('where can I hand in my lab report'))[0]?.answer, 'In the blue box outside room 4.');
+  assert.deepEqual(await similar('what should I bring to the football match'), []);
+
+  const secret = (await ok(admin, 'POST', `/channels/${hidden}/messages`, { body: '@tess what is the safe code for the archive?' })).message.id;
+  await answer(secret, 'Ask the office.');
+  assert.equal((await similar('what is the safe code for the archive', admin)).length, 1);
+  assert.deepEqual(await similar('what is the safe code for the archive'), [], 'private answers stay private');
+  assert.equal((await call(lee.cookie, 'POST', `/channels/${hidden}/similar`, { text: 'safe code archive' })).status, 404);
+
+  const anonymous = (await ok(lee.cookie, 'POST', `/channels/${questions}/messages`, { body: 'A shy question', anonymous: true })).message.id;
+  const exported = (await ok(admin, 'GET', '/admin/export')).messages.find((m: { id: string }) => m.id === anonymous);
+  assert.equal(exported.user_id, null);
+});
+
 test('welcome emails carry a working link and no password', async () => {
   await ok(admin, 'PUT', '/admin/email', {
     host: '127.0.0.1', port: (mailServer.address() as AddressInfo).port, secure: false, username: '',

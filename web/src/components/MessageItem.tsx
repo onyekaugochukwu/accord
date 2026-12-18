@@ -233,7 +233,7 @@ export function MessageItem({
         {message.questionState ? (
           <div className={`question-state state-${message.questionState}`}>
             {message.questionState === 'open'
-              ? t('message.openQuestion')
+              ? t(message.questionStage ? `message.stage.${message.questionStage}` : 'message.openQuestion')
               : message.questionState === 'answered'
                 ? t('message.answered')
                 : t('message.resolved')}

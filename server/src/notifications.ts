@@ -125,7 +125,7 @@ export function saveNotificationPreferences(
 function categoryFor(kind: string): 'mentions' | 'replies' | 'drafts' | 'answers' | 'announcements' | null {
   if (kind === 'mention') return 'mentions';
   if (kind === 'thread_reply') return 'replies';
-  if (kind === 'ai_draft' || kind === 'question' || kind === 'answer_feedback') return 'drafts';
+  if (kind === 'ai_draft' || kind === 'question' || kind === 'question_waiting' || kind === 'answer_feedback') return 'drafts';
   if (kind === 'answer') return 'answers';
   if (kind === 'announcement') return 'announcements';
   return null;
@@ -141,7 +141,6 @@ function notificationUrl(row: NotificationRow): string {
 }
 
 async function deliverExternal(row: NotificationRow): Promise<void> {
-  if (!row.actor_id) return;
   const category = categoryFor(row.kind);
   if (!category) return;
   const user = getUserById(row.user_id);

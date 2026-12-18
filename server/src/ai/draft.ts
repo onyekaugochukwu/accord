@@ -1,6 +1,6 @@
 import { db, getBotUser, getChannel, getWorkspace, saveWorkspaceSettings, workspaceSettings, type ChannelRow, type WorkspaceRow, type WorkspaceSettings } from '../db.js';
 import { checkAiAllowance, recordUsage, tokensUsedToday } from '../limits.js';
-import { emitNotice, emitToAdmins, emitToUser } from '../realtime.js';
+import { emitNotice, emitToAdmins, emitToChannel, emitToUser } from '../realtime.js';
 import { createNotification, notifyAnswerPublished, notifyDraftReady } from '../notifications.js';
 import { audit } from '../audit.js';
 import { reviewersForChannel } from '../access.js';
@@ -8,7 +8,7 @@ import { hybridSearch, citationLabel, type RetrievalChunk } from '../search.js';
 import { HttpError, cosineSimilarity, newId, now, redactPii, safeJson, snippet, stripMentions } from '../util.js';
 import { blobToVector } from '../util.js';
 import { addApprovedAnswerToKb } from '../kb.js';
-import { insertMessage } from '../services/messages.js';
+import { insertMessage, questionStage } from '../services/messages.js';
 import { chatCompleteWithFallback, embedOne, getProviderConfig, type ChatMessage } from './providers.js';
 import { webSearch } from './websearch.js';
 
@@ -133,6 +133,11 @@ function emitDraft(draft: DraftRow): void {
   for (const reviewerId of reviewersForChannel(draft.workspace_id, channel)) {
     emitToUser(reviewerId, 'draft:update', serializeDraft(draft));
   }
+  // Everyone else only learns how far the question has come, never what the draft says.
+  emitToChannel(channel.id, 'question:stage', {
+    messageId: draft.question_message_id,
+    stage: questionStage(draft.status),
+  });
 }
 
 function failDraft(id: string, message: string): void {

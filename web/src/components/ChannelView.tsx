@@ -1,3 +1,5 @@
+import { readUnsent, saveUnsent } from '../lib/drafts';
+import { SimilarAnswers } from './SimilarAnswers';
 import { useEffect, useRef, useState } from 'react';
 import type { Channel, EphemeralNotice, Message, User } from '../types';
 import { fmtDateLabel } from '../lib/format';
@@ -43,6 +45,7 @@ interface Props {
   onOpenNotifications: () => void;
   pinsVersion: number;
   canBroadcast: boolean;
+  onJump: (channelId: string, messageId: string) => void;
 }
 
 export function ChannelView({
@@ -75,9 +78,14 @@ export function ChannelView({
   onOpenNotifications,
   pinsVersion,
   canBroadcast,
+  onJump,
 }: Props) {
   const { t } = useI18n();
-  const [anonymous, setAnonymous] = useState(false);
+  const unsentKey = `${me.id}.${channel.id}`;
+  // Kept per channel with the unsent text, so a restored question never loses its anonymity.
+  const [anonymousChoice, setAnonymousChoice] = useState<{ key: string; on: boolean } | null>(null);
+  const anonymous = anonymousChoice?.key === unsentKey ? anonymousChoice.on : readUnsent(unsentKey).anonymous;
+  const [typed, setTyped] = useState('');
   const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -364,21 +372,32 @@ export function ChannelView({
         ) : (
           <>
             {channel.isQuestions && !isDm ? (
+              <SimilarAnswers key={channel.id} channelId={channel.id} text={typed} onOpen={onJump} />
+            ) : null}
+            {channel.isQuestions && !isDm ? (
               <label className="anonymous-toggle">
                 <input
                   type="checkbox"
                   checked={anonymous}
-                  onChange={(event) => setAnonymous(event.target.checked)}
+                  onChange={(event) => {
+                    setAnonymousChoice({ key: unsentKey, on: event.target.checked });
+                    saveUnsent(unsentKey, { anonymous: event.target.checked });
+                  }}
                 />
                 Ask anonymously — your name is hidden from everyone, including reviewers
               </label>
             ) : null}
             <Composer
+              key={unsentKey}
+              unsentKey={unsentKey}
+              onTextChange={setTyped}
+              canBroadcast={canBroadcast}
               channelId={channel.id}
               users={users}
               placeholder={isDm ? t('composer.placeholderDm', { name: channel.displayName }) : t('composer.placeholder', { channel: channel.name })}
               onSubmit={(body, attachments) => onSend(body, attachments, anonymous)}
-              onTyping={onTyping}
+              // "Ada is typing" would give an anonymous question away.
+              onTyping={anonymous ? undefined : onTyping}
               onError={(message) => onNotice(message, 'warn')}
             />
           </>

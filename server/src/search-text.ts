@@ -70,7 +70,7 @@ export function splitText(text: string, maxChars = 1200, overlap = 150): string[
   return chunks.filter((c) => c.trim().length > 0);
 }
 
-const STOPWORDS = new Set([
+export const STOPWORDS = new Set([
   'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'any', 'can', 'had', 'her', 'was', 'one',
   'our', 'out', 'day', 'get', 'has', 'him', 'his', 'how', 'its', 'may', 'new', 'now', 'old', 'see',
   'two', 'who', 'boy', 'did', 'she', 'use', 'way', 'what', 'when', 'where', 'which', 'while', 'with',

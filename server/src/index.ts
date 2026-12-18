@@ -26,6 +26,7 @@ import { startRetentionScheduler } from './retention.js';
 import { startFileCleanupScheduler } from './files.js';
 import { startScheduledMessageScheduler } from './scheduled.js';
 import { startDigestScheduler } from './digest.js';
+import { startReminderScheduler } from './reminders.js';
 import { startKbSyncScheduler } from './kb-sync.js';
 import { eventsRouter } from './routes/events.js';
 import { ssoRouter } from './routes/sso.js';
@@ -191,6 +192,7 @@ startRetentionScheduler();
 startFileCleanupScheduler();
 startScheduledMessageScheduler();
 startDigestScheduler();
+startReminderScheduler();
 startKbSyncScheduler();
 
 server.listen(env.port, '0.0.0.0', () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { User } from '../types';
 import { fileLimits, tooLargeMessage, uploadFile, type UploadedFile } from '../lib/files';
 import { formatBytes } from '../lib/format';
+import { readUnsent, saveUnsent } from '../lib/drafts';
 import { Icon } from './Icon';
 import { MarkdownToolbar } from './MarkdownToolbar';
 import { useI18n } from '../i18n';
@@ -23,6 +24,9 @@ interface Props {
   autoFocus?: boolean;
   channelId: string;
   canBroadcast?: boolean;
+  /** Where unsent text is kept. Also pass it as `key`, so each conversation has its own box. */
+  unsentKey: string;
+  onTextChange?: (text: string) => void;
 }
 
 const EMOJIS = ['😀', '👍', '✅', '🎉', '🚀', '👀', '💜', '🙌', '🔥', '❤️', '🤔', '😅'];
@@ -37,9 +41,11 @@ export function Composer({
   autoFocus,
   channelId,
   canBroadcast = false,
+  unsentKey,
+  onTextChange,
 }: Props) {
   const { t } = useI18n();
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(() => readUnsent(unsentKey).text);
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
@@ -70,6 +76,11 @@ export function Composer({
     textarea.style.height = 'auto';
     textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
   }, [value]);
+
+  useEffect(() => {
+    saveUnsent(unsentKey, { text: value });
+    onTextChange?.(value);
+  }, [unsentKey, value, onTextChange]);
 
   useEffect(() => {
     if (autoFocus) textareaRef.current?.focus();
@@ -164,6 +175,8 @@ export function Composer({
         outgoing.push(uploaded);
       }
       await onSubmit(body, outgoing);
+      // Also here, because this box is gone if they opened another conversation while it was sending.
+      saveUnsent(unsentKey, { text: '' });
       setValue('');
       setPending([]);
       setMentionOpen(false);

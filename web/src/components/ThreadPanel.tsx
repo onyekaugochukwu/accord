@@ -203,6 +203,8 @@ export function ThreadPanel({
         <InlineNotices notices={threadNotices} onDismiss={onDismissNotice} />
         {thread ? (
           <Composer
+            key={thread.parent.id}
+            unsentKey={`${me.id}.${channel.id}.${thread.parent.id}`}
             channelId={channel.id}
             users={users}
             placeholder={t('thread.reply')}

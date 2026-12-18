@@ -44,6 +44,7 @@ export interface SerializedMessage {
   replyCount: number;
   lastReplyAt: number | null;
   questionState: string | null;
+  questionStage: QuestionStage;
   questionResolvedAt: number | null;
   anonymous: boolean;
   pinned: boolean;
@@ -171,6 +172,18 @@ export function hydrateMessages(rows: MessageRow[], viewerId: string): Serialize
     ackByMessage.set(row.message_id, { count: Number(row.count) || 0, mine: Boolean(row.mine) });
   }
 
+  const stages = new Map<string, QuestionStage>();
+  const questionIds = rows.filter((row) => row.question_state).map((row) => row.id);
+  if (questionIds.length) {
+    const drafts = db
+      .prepare(
+        `SELECT question_message_id, status FROM ai_drafts
+         WHERE question_message_id IN (${placeholders(questionIds.length)}) ORDER BY created_at`,
+      )
+      .all(...questionIds) as { question_message_id: string; status: string }[];
+    for (const draft of drafts) stages.set(draft.question_message_id, questionStage(draft.status));
+  }
+
   return rows.map((row) => {
     const user = users.get(row.user_id);
     const reply = replyStats.get(row.id);
@@ -195,6 +208,7 @@ export function hydrateMessages(rows: MessageRow[], viewerId: string): Serialize
       replyCount: reply?.count ?? 0,
       lastReplyAt: reply?.last ?? null,
       questionState: row.question_state,
+      questionStage: stages.get(row.id) ?? null,
       questionResolvedAt: row.question_resolved_at,
       anonymous: Boolean(row.anonymous),
       pinned: pinned.has(row.id),
@@ -202,6 +216,15 @@ export function hydrateMessages(rows: MessageRow[], viewerId: string): Serialize
       acknowledgements: ackByMessage.get(row.id) ?? null,
     };
   });
+}
+
+/** Where an open question stands, in terms that are fine for students to see. */
+export type QuestionStage = 'drafting' | 'review' | 'staff' | null;
+
+export function questionStage(draftStatus: string): QuestionStage {
+  if (draftStatus === 'drafting') return 'drafting';
+  if (draftStatus === 'ready' || draftStatus === 'claimed') return 'review';
+  return draftStatus === 'failed' || draftStatus === 'rejected' ? 'staff' : null;
 }
 
 export function getMessageRow(id: string): MessageRow | undefined {
@@ -260,9 +283,10 @@ export function insertMessage(input: {
     const transition = db
       .prepare(
         `UPDATE messages SET question_state='answered'
-         WHERE id=? AND question_state='open' AND deleted_at IS NULL`,
+         WHERE id=? AND question_state='open' AND deleted_at IS NULL AND user_id != ?`,
       )
-      .run(input.threadParentId);
+      // Someone adding to their own question has not been answered yet.
+      .run(input.threadParentId, input.userId);
     if (Number(transition.changes) > 0) answeredQuestionId = input.threadParentId;
   }
 

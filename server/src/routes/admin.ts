@@ -13,6 +13,7 @@ import {
 import { requireAdmin } from '../auth.js';
 import { hashPassword, hashPasswords } from '../crypto.js';
 import { env } from '../env.js';
+import { listGaps } from '../gaps.js';
 import { addAccount, canSendWelcome, claimableUsername, emailTaken, eraseAccount, sendWelcomeEmails } from '../services/accounts.js';
 import { asyncHandler, param, parse, requireAdminUser } from '../http.js';
 import {
@@ -431,6 +432,7 @@ const settingsPatchSchema = z
     theme: z.enum(['light', 'dark', 'system']).optional(),
     broadcastMentionPermission: z.enum(['admins', 'moderators', 'members']).optional(),
     draftWithoutTag: z.boolean().optional(),
+    reviewReminderHours: z.number().int().min(0).max(168).optional(),
     systemPromptExtra: z.string().max(2000).optional(),
     inviteExpiresAt: z.number().int().nullable().optional(),
     allowedEmailDomains: z
@@ -571,51 +573,9 @@ adminRouter.post(
   }),
 );
 
-adminRouter.get('/questions', (req, res) => {
-  const workspace = getWorkspace()!;
-  const status = String(req.query.status ?? 'open');
-  const allowed = ['open', 'answered', 'resolved', 'all'];
-  const filter = allowed.includes(status) ? status : 'open';
-  const condition = filter === 'all' ? "m.question_state IS NOT NULL" : 'm.question_state=?';
-  const params = filter === 'all' ? [workspace.id] : [workspace.id, filter];
-  const rows = db
-    .prepare(
-      `SELECT m.id, m.channel_id, m.user_id, m.body, m.created_at, m.question_state,
-              c.name AS channel_name, u.name AS author_name, u.avatar AS author_avatar,
-              (SELECT COUNT(*) FROM messages r WHERE r.thread_parent_id=m.id AND r.deleted_at IS NULL) AS reply_count,
-              (SELECT status FROM ai_drafts d WHERE d.question_message_id=m.id ORDER BY d.created_at DESC LIMIT 1) AS draft_status
-       FROM messages m
-       JOIN channels c ON c.id = m.channel_id
-       JOIN users u ON u.id = m.user_id
-       WHERE c.workspace_id=? AND m.deleted_at IS NULL AND ${condition}
-       ORDER BY m.created_at ASC LIMIT 200`,
-    )
-    .all(...params) as unknown as {
-    id: string;
-    channel_id: string;
-    user_id: string;
-    body: string;
-    created_at: number;
-    question_state: string;
-    channel_name: string;
-    author_name: string;
-    author_avatar: string;
-    reply_count: number;
-    draft_status: string | null;
-  }[];
-  res.json({
-    questions: rows.map((row) => ({
-      id: row.id,
-      channelId: row.channel_id,
-      channelName: row.channel_name,
-      author: { id: row.user_id, name: row.author_name, avatar: row.author_avatar },
-      body: row.body,
-      createdAt: row.created_at,
-      questionState: row.question_state,
-      replyCount: Number(row.reply_count) || 0,
-      draftStatus: row.draft_status,
-    })),
-  });
+adminRouter.get('/gaps', (req, res) => {
+  const days = Math.min(90, Math.max(1, Math.round(Number(req.query.days)) || 7));
+  res.json({ gaps: listGaps(getWorkspace()!.id, days) });
 });
 
 adminRouter.get('/quality', (_req, res) => {
@@ -712,6 +672,8 @@ adminRouter.get('/export', (req, res) => {
       `SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE c.workspace_id=?`,
     )
     .all(workspace.id);
+  // Anonymous questions stay anonymous in the export too.
+  for (const message of messages) if (message.anonymous) message.user_id = null;
   const approvedAnswers = db.prepare('SELECT * FROM approved_answers WHERE workspace_id=?').all(workspace.id);
   const documents = db.prepare('SELECT * FROM kb_documents WHERE workspace_id=?').all(workspace.id);
   const chunks = db
