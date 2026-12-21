@@ -20,7 +20,7 @@ For each lesson that changed, staff choose what students are told:
 - Progress belongs to the lesson's `id`. You can rename, move or rewrite a lesson and nobody loses their place. **Never reuse or change an `id`:** a new `id` is a new lesson.
 - Someone in the middle of a lesson finishes the version they opened, for up to 7 days. After an undo they get the restored version.
 - A lesson that is removed disappears from Study. If it comes back with the same `id`, it is still finished for those who had finished it.
-- Publishing also replaces the module's text in the knowledge base, so search and AI drafts match the live lessons. The case study and discussion are never added to it.
+- Publishing also replaces the module's text in the knowledge base, so search and AI drafts match the live lessons.
 
 ## What is in a pack
 
@@ -30,8 +30,6 @@ lessons/01-mean.md
 lessons/02-median.md
 images/bars.png          optional
 clips/mean.mp4           optional
-case-study.md            optional
-discussion.md            optional
 reference/slides.md      optional
 ```
 
@@ -47,8 +45,6 @@ reference/slides.md      optional
     { "id": "median", "title": "The median: find the middle", "file": "lessons/02-median.md", "minutes": 3, "requires": ["mean"],
       "video": "clips/median.mp4", "captions": "clips/median.vtt", "poster": "clips/median.jpg" }
   ],
-  "caseStudy": "case-study.md",
-  "discussion": "discussion.md",
   "reference": ["reference/slides.md"]
 }
 ```
@@ -62,10 +58,11 @@ reference/slides.md      optional
 | `requires` | Lessons to finish first. They must come earlier in the same pack |
 | `source` | Shown at the end of the lesson, so students can find the original |
 | `video`, `captions`, `poster` | A clip shown before the text. MP4 or WebM, WebVTT, and a picture |
-| `caseStudy`, `discussion` | Shown beside the module |
 | `reference` | Text that only search and the AI use, such as typed-up handwritten slides |
 
 IDs use lowercase letters, numbers and single dashes.
+
+Packs teach. Assessed work, such as case studies, discussion questions and test questions, does not go in them, and there is no field for it.
 
 ## Writing a lesson
 

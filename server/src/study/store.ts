@@ -195,8 +195,6 @@ function compare(next: VersionRow, live: VersionRow | null): { lessons: LessonCh
   if (before) {
     if (before.course.title !== after.course.title) other.push('Course title');
     if (before.module.title !== after.module.title || before.module.number !== after.module.number) other.push('Module title or number');
-    if (before.caseStudy !== after.caseStudy) other.push('Case study');
-    if (before.discussion !== after.discussion) other.push('Discussion');
     if (JSON.stringify(before.reference) !== JSON.stringify(after.reference)) other.push('Reference text for the AI');
   }
   return { lessons, other };
@@ -249,8 +247,6 @@ export function staffVersion(workspaceId: string, versionId: string) {
     warnings: safeJson<PackProblem[]>(version.warnings, []),
     changes: compare(version, live),
     lessons: pack.lessons.map((lesson) => lessonView(version, lesson)),
-    caseStudy: pack.caseStudy,
-    discussion: pack.discussion,
   };
 }
 
@@ -316,7 +312,6 @@ export function versionZip(workspaceId: string, versionId: string): { name: stri
 /**
  * Puts the live lessons into the knowledge base in place of the old ones, so that search and the AI
  * agree with what people read. The lessons are already live if this fails, so it only warns.
- * The case study and discussion stay out: the AI should not draft answers to assessed work.
  */
 async function refreshSearch(workspaceId: string, moduleId: string): Promise<string | null> {
   const liveId = getModule(workspaceId, moduleId).live_version_id;
@@ -420,8 +415,6 @@ export function courseOverview(workspaceId: string, userId: string) {
         course: pack.course,
         number: pack.module.number,
         title: pack.module.title,
-        caseStudy: Boolean(pack.caseStudy),
-        discussion: Boolean(pack.discussion),
         lessons: pack.lessons.map((lesson) => {
           const row = progress.get(`${module.id}/${lesson.id}`);
           const state = stateOf(row, revised.get(lesson.id));
@@ -511,13 +504,6 @@ export function recordProgress(
   const row = progressOf(userId).get(`${moduleId}/${lessonId}`);
   if (!input.done && row?.status === 'done') return;
   saveProgress(userId, version, lessonId, input.step, input.done);
-}
-
-export function modulePage(workspaceId: string, moduleId: string, page: 'caseStudy' | 'discussion') {
-  const version = liveVersion(workspaceId, moduleId);
-  const body = packOf(version)[page];
-  if (!body) throw new HttpError(404, 'This module does not have that page');
-  return { versionId: version.id, body };
 }
 
 /** Students can open files of any version that was published, since they may still be reading an older one. */

@@ -409,9 +409,8 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
         course: { id: 'stats', title: 'Statistics' },
         module: { id: 'one', number: 1, title: 'Describing data' },
         lessons: list.map(({ id, title, requires = [] }) => ({ id, title, requires, file: `${id}.md`, minutes: 2 })),
-        discussion: 'talk.md',
       };
-      const files = [['pack.json', JSON.stringify(manifest)], ['talk.md', 'Is the mean typical?'], ...list.map(({ id, text }) => [`${id}.md`, text])];
+      const files = [['pack.json', JSON.stringify(manifest)], ...list.map(({ id, text }) => [`${id}.md`, text])];
       writeFileSync(path, writeZip(files.map(([file, text]) => [file, Buffer.from(text)])));
       return path;
     };

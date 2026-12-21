@@ -27,12 +27,10 @@ export function CoursePacks({
   isAdmin,
   onNotice,
   onPreview,
-  onPreviewPage,
 }: {
   isAdmin: boolean;
   onNotice: (text: string, kind?: 'info' | 'warn' | 'success') => void;
   onPreview: (lessons: LessonContent[], first: number) => void;
-  onPreviewPage: (title: string, body: string, versionId: string) => void;
 }) {
   const [modules, setModules] = useState<StaffModule[] | null>(null);
   const [version, setVersion] = useState<StaffVersion | null>(null);
@@ -232,16 +230,6 @@ export function CoursePacks({
               ))}
             </ol>
             <div className="pack-actions">
-              {version.caseStudy ? (
-                <button className="btn btn-ghost btn-small" onClick={() => preview(version, () => onPreviewPage('Case study', version.caseStudy!, version.id))}>
-                  Case study
-                </button>
-              ) : null}
-              {version.discussion ? (
-                <button className="btn btn-ghost btn-small" onClick={() => preview(version, () => onPreviewPage('Discussion', version.discussion!, version.id))}>
-                  Discussion
-                </button>
-              ) : null}
               <a className="btn btn-ghost btn-small" href={`/api/study/staff/versions/${version.id}/download`} download>
                 Download to edit
               </a>

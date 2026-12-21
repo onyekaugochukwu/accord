@@ -1,7 +1,10 @@
 import { extname, posix } from 'node:path';
 import { z } from 'zod';
 
-/** What a course pack holds once it has been read and checked. See docs/course-packs.md. */
+/**
+ * What a course pack holds once it has been read and checked. See docs/course-packs.md.
+ * Assessed work (case studies, discussions, test questions) has no place in a pack on purpose.
+ */
 export interface PackLesson {
   id: string;
   title: string;
@@ -18,8 +21,6 @@ export interface Pack {
   course: { id: string; title: string };
   module: { id: string; number: number; title: string };
   lessons: PackLesson[];
-  caseStudy: string | null;
-  discussion: string | null;
   /** Text that only the search and the AI use, such as typed-up slides. */
   reference: { path: string; text: string }[];
 }
@@ -90,8 +91,6 @@ const manifestSchema = z.strictObject({
     )
     .min(1, 'A pack needs at least one lesson')
     .max(200),
-  caseStudy: path.optional(),
-  discussion: path.optional(),
   reference: z.array(path).max(50).default([]),
 });
 
@@ -217,8 +216,6 @@ export function readPack(input: Map<string, Buffer>): {
     course: manifest.course,
     module: manifest.module,
     lessons,
-    caseStudy: manifest.caseStudy ? readPage(manifest.caseStudy, 'Case study') : null,
-    discussion: manifest.discussion ? readPage(manifest.discussion, 'Discussion') : null,
     reference: manifest.reference.map((name) => ({ path: name, text: readText(name, 'Reference') })),
   };
   for (const name of files.keys()) if (!used.has(name)) warn(name, 'Nothing in the pack uses this file, so it was left out');
@@ -245,15 +242,11 @@ export function packFiles(pack: Pack): [string, string][] {
       ...(lesson.captions ? { captions: lesson.captions } : {}),
       ...(lesson.poster ? { poster: lesson.poster } : {}),
     })),
-    ...(pack.caseStudy ? { caseStudy: 'case-study.md' } : {}),
-    ...(pack.discussion ? { discussion: 'discussion.md' } : {}),
     ...(pack.reference.length ? { reference: pack.reference.map((entry) => entry.path) } : {}),
   };
   return [
     ['pack.json', `${JSON.stringify(manifest, null, 2)}\n`],
     ...pack.lessons.map((lesson, index): [string, string] => [lessonFile(lesson, index), `${fromFolder(lesson.body)}\n`]),
-    ...(pack.caseStudy ? [['case-study.md', `${pack.caseStudy}\n`] as [string, string]] : []),
-    ...(pack.discussion ? [['discussion.md', `${pack.discussion}\n`] as [string, string]] : []),
     ...pack.reference.map((entry): [string, string] => [entry.path, `${entry.text}\n`]),
   ];
 }

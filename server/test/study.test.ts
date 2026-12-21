@@ -149,6 +149,7 @@ test('a pack with mistakes lists all of them and saves nothing', async () => {
   assert.match(errorsIn({ 'readme.txt': 'x' }), /no pack\.json/);
   assert.match(errorsIn({ 'pack.json': '{' }), /not valid JSON/);
   assert.match(errorsIn(makePack(undefined, {}, { fromat: 1 })), /Unrecognized key/);
+  assert.match(errorsIn(makePack(undefined, { 'case.md': 'x' }, { caseStudy: 'case.md' })), /Unrecognized key/, 'assessed work has no place in a pack');
   assert.match(errorsIn(makePack([lesson('Bad ID', 2)])), /lowercase/);
   assert.match(errorsIn(makePack(undefined, { 'lessons/mode.md': '![x](http://evil.test/x.png)' })), /inside the pack/);
   assert.match(errorsIn(makePack([lesson('mode', 2, [], { video: 'lessons/mode.md' })])), /cannot be used here/);
@@ -253,21 +254,19 @@ test('undo goes back step by step, and nobody is told about a change that was ta
   assert.equal((await call('teacher', 'POST', `/staff/modules/${module.id}/undo`)).status, 409);
 });
 
-test('search holds the live lessons only, without the assessed work', async () => {
+test('search holds the live lessons only, and nothing from older versions', async () => {
   const stored = () =>
     (db.prepare("SELECT c.text FROM kb_chunks c JOIN kb_documents d ON d.id=c.document_id WHERE d.source_type='lesson' AND d.workspace_id='school'").all() as { text: string }[])
       .map((row) => row.text).join('\n');
   assert.equal(stored(), '', 'nothing is left from modules that are offline');
-  const extra = { 'case.md': 'Secret case', 'talk.md': 'Secret talk', 'ref.md': 'Typed-up slide' };
-  const parts = { caseStudy: 'case.md', discussion: 'talk.md', reference: ['ref.md'] };
+  const extra = { 'ref.md': 'Typed-up slide' };
+  const parts = { reference: ['ref.md'] };
   await publish(makePack(undefined, { ...extra, 'lessons/mean.md': 'Old words' }, parts));
   assert.match(stored(), /About mean\nOld words/);
   assert.match(stored(), /Typed-up slide/);
-  assert.doesNotMatch(stored(), /Secret/);
   await publish(makePack(undefined, { ...extra, 'lessons/mean.md': 'New words' }, parts));
   assert.match(stored(), /New words/);
   assert.doesNotMatch(stored(), /Old words/);
-  assert.equal((await call('ada', 'GET', `/modules/${await moduleId()}/case-study`)).body, 'Secret case');
 });
 
 test('clips play from the middle, are stored once, and are private to the school', async () => {

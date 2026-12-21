@@ -35,8 +35,6 @@ html[data-theme="dark"] .main { --study-ink: #d9b8dc; --study-soft: #22272e; --s
 .study-mark.done { background: var(--green); border-color: var(--green); color: #fff; }
 .study-mark.started { border-color: var(--study-ink); background: linear-gradient(90deg, var(--study-ink) 50%, transparent 50%); }
 .study-mark.updated { border-color: #b4540a; }
-.study-pages { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; }
-.study-pages .btn { min-height: 36px; }
 
 /* ---------------- reading ---------------- */
 .reader { height: 100vh; height: 100dvh; }
@@ -78,8 +76,6 @@ html[data-theme="dark"] .main { --study-ink: #d9b8dc; --study-soft: #22272e; --s
 .lesson-table th, .lesson-table td { text-align: start; vertical-align: top; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--study-line); }
 .lesson-table th { font-weight: 700; }
 
-.study-article { max-width: 688px; margin: 0 auto; padding: 32px 24px 60px; }
-.study-article .lesson-text { font-size: 18px; }
 
 .study-finished { background: #3f0e40; color: #fff; overflow-y: auto; }
 html[data-theme="dark"] .study-finished { background: #2c0a2d; }

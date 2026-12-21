@@ -5,7 +5,6 @@ import type { LessonContent, LessonSummary, Session, StudyCourse, StudyModule } 
 import { Icon } from '../Icon';
 import { CoursePacks } from './CoursePacks';
 import { LessonReader, type QueuedLesson } from './LessonReader';
-import { LessonText } from './LessonText';
 import './study.css';
 
 const TIMES = [5, 10, 20, 40];
@@ -32,7 +31,6 @@ type Screen =
   | { type: 'home' }
   | { type: 'reading'; queue: QueuedLesson[]; preview?: LessonContent[] }
   | { type: 'finished'; titles: string[] }
-  | { type: 'page'; title: string; body: string; versionId: string; back: 'home' | 'packs' }
   | { type: 'packs' };
 
 export default function StudyView({
@@ -107,15 +105,6 @@ export default function StudyView({
     if (queue.length) setScreen({ type: 'reading', queue });
   }
 
-  async function openPage(module: StudyModule, page: 'case-study' | 'discussion') {
-    try {
-      const { body, versionId } = await api<{ body: string; versionId: string }>(`/study/modules/${module.id}/${page}`);
-      setScreen({ type: 'page', title: t(page === 'discussion' ? 'study.discussion' : 'study.caseStudy'), body, versionId, back: 'home' });
-    } catch (err) {
-      onNotice(errorMessage(err), 'warn');
-    }
-  }
-
   if (screen.type === 'reading') {
     const leave = () => setScreen(screen.preview ? { type: 'packs' } : { type: 'home' });
     return (
@@ -187,21 +176,7 @@ export default function StudyView({
               queue: content.slice(first).map((lesson) => ({ moduleId: '', id: lesson.id, title: lesson.title, minutes: lesson.minutes })),
             })
           }
-          onPreviewPage={(title, body, versionId) => setScreen({ type: 'page', title, body, versionId, back: 'packs' })}
         />
-      </main>
-    );
-  }
-
-  if (screen.type === 'page') {
-    return (
-      <main className="main" id="main-content" tabIndex={-1}>
-        {header(screen.title, () => setScreen({ type: screen.back }))}
-        <div className="study-scroll">
-          <article className="study-article">
-            <LessonText text={screen.body} versionId={screen.versionId} />
-          </article>
-        </div>
       </main>
     );
   }
@@ -297,7 +272,6 @@ export default function StudyView({
                   module={module}
                   startOpen={session?.lessons[0]?.moduleId === module.id || course.modules.length === 1}
                   onOpen={(lesson) => read([{ moduleId: module.id, id: lesson.id, minutes: lesson.minutesLeft }])}
-                  onPage={(page) => void openPage(module, page)}
                 />
               ))}
             </aside>
@@ -312,12 +286,10 @@ function ModuleCard({
   module,
   startOpen,
   onOpen,
-  onPage,
 }: {
   module: StudyModule;
   startOpen: boolean;
   onOpen: (lesson: LessonSummary) => void;
-  onPage: (page: 'case-study' | 'discussion') => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState<boolean | null>(null);
@@ -356,20 +328,6 @@ function ModuleCard({
           </li>
         ))}
       </ul>
-      {module.caseStudy || module.discussion ? (
-        <div className="study-pages">
-          {module.caseStudy ? (
-            <button className="btn btn-ghost btn-small" onClick={() => onPage('case-study')}>
-              {t('study.caseStudy')}
-            </button>
-          ) : null}
-          {module.discussion ? (
-            <button className="btn btn-ghost btn-small" onClick={() => onPage('discussion')}>
-              {t('study.discussion')}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
     </details>
   );
 }

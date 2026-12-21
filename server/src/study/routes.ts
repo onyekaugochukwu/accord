@@ -8,7 +8,6 @@ import { sendStoredFile } from '../routes/files.js';
 import {
   courseOverview,
   deleteDraft,
-  modulePage,
   openLesson,
   publishVersion,
   recordProgress,
@@ -51,14 +50,6 @@ studyRouter.put('/modules/:id/lessons/:lesson/progress', (req, res) => {
   const input = parse(progressSchema, req.body);
   recordProgress(me(req).workspaceId, me(req).id, param(req, 'id'), param(req, 'lesson'), input);
   res.json({ ok: true });
-});
-
-studyRouter.get('/modules/:id/case-study', (req, res) => {
-  res.json(modulePage(me(req).workspaceId, param(req, 'id'), 'caseStudy'));
-});
-
-studyRouter.get('/modules/:id/discussion', (req, res) => {
-  res.json(modulePage(me(req).workspaceId, param(req, 'id'), 'discussion'));
 });
 
 studyRouter.get('/assets/:version', (req, res, next) => {

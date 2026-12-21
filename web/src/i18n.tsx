@@ -1155,8 +1155,6 @@ Object.assign(en, {
   'study.state.started': 'Started',
   'study.state.done': 'Done',
   'study.state.updated': 'Updated',
-  'study.caseStudy': 'Case study',
-  'study.discussion': 'Discussion',
   'study.emptyTitle': 'No lessons yet',
   'study.emptyBody': 'Your lessons will appear here when your school publishes them.',
 });
@@ -1193,8 +1191,6 @@ Object.assign(es, {
   'study.state.started': 'Empezada',
   'study.state.done': 'Hecha',
   'study.state.updated': 'Actualizada',
-  'study.caseStudy': 'Caso práctico',
-  'study.discussion': 'Debate',
   'study.emptyTitle': 'Aún no hay lecciones',
   'study.emptyBody': 'Tus lecciones aparecerán aquí cuando tu centro las publique.',
 });
@@ -1231,8 +1227,6 @@ Object.assign(fr, {
   'study.state.started': 'Commencée',
   'study.state.done': 'Terminée',
   'study.state.updated': 'Mise à jour',
-  'study.caseStudy': 'Étude de cas',
-  'study.discussion': 'Discussion',
   'study.emptyTitle': 'Pas encore de leçons',
   'study.emptyBody': 'Vos leçons apparaîtront ici dès que votre école les publiera.',
 });
@@ -1269,8 +1263,6 @@ Object.assign(ar, {
   'study.state.started': 'بدأ',
   'study.state.done': 'تم',
   'study.state.updated': 'محدّث',
-  'study.caseStudy': 'دراسة حالة',
-  'study.discussion': 'نقاش',
   'study.emptyTitle': 'لا توجد دروس بعد',
   'study.emptyBody': 'ستظهر دروسك هنا عندما تنشرها مدرستك.',
 });

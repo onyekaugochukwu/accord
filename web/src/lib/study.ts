@@ -17,8 +17,6 @@ export interface StudyModule {
   id: string;
   number: number;
   title: string;
-  caseStudy: boolean;
-  discussion: boolean;
   lessons: LessonSummary[];
 }
 
@@ -95,8 +93,6 @@ export interface StaffVersion {
   warnings: PackProblem[];
   changes: { lessons: LessonChange[]; other: string[] };
   lessons: LessonContent[];
-  caseStudy: string | null;
-  discussion: string | null;
 }
 
 export async function uploadPack(file: File): Promise<{ versionId: string | null; problems: PackProblem[] }> {
