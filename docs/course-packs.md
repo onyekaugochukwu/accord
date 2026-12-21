@@ -30,6 +30,7 @@ lessons/01-mean.md
 lessons/02-median.md
 images/bars.png          optional
 clips/mean.mp4           optional
+quiz.json                optional
 reference/slides.md      optional
 ```
 
@@ -45,6 +46,7 @@ reference/slides.md      optional
     { "id": "median", "title": "The median: find the middle", "file": "lessons/02-median.md", "minutes": 3, "requires": ["mean"],
       "video": "clips/median.mp4", "captions": "clips/median.vtt", "poster": "clips/median.jpg" }
   ],
+  "quiz": "quiz.json",
   "reference": ["reference/slides.md"]
 }
 ```
@@ -58,11 +60,31 @@ reference/slides.md      optional
 | `requires` | Lessons to finish first. They must come earlier in the same pack |
 | `source` | Shown at the end of the lesson, so students can find the original |
 | `video`, `captions`, `poster` | A clip shown before the text. MP4 or WebM, WebVTT, and a picture |
+| `quiz` | Practice questions. Students can skip any of them, or all of them, and they never affect progress |
 | `reference` | Text that only search and the AI use, such as typed-up handwritten slides |
 
 IDs use lowercase letters, numbers and single dashes.
 
-Packs teach. Assessed work, such as case studies, discussion questions and test questions, does not go in them, and there is no field for it.
+Packs teach. Assessed work, such as case studies, discussion questions and official test questions, does not go in them. Write practice questions from the course material instead.
+
+### Practice questions
+
+`quiz.json` is a list. The answers are shown in a random order each time:
+
+```json
+[
+  {
+    "id": "q1",
+    "question": "What is the median of 3, 9 and 4?",
+    "answer": "4",
+    "wrong": ["9", "5.3", "3"],
+    "why": "In order they are 3, 4, 9, and 4 is in the middle.",
+    "lesson": "median"
+  }
+]
+```
+
+`lesson` is optional. It is offered to students who got the question wrong or skipped it.
 
 ## Writing a lesson
 

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { api, errorMessage } from '../../lib/api';
-import type { LessonContent, LessonSummary, Session, StudyCourse, StudyModule } from '../../lib/study';
+import type { LessonContent, LessonSummary, PracticeQuestion, Session, StudyCourse, StudyModule } from '../../lib/study';
 import { Icon } from '../Icon';
 import { CoursePacks } from './CoursePacks';
 import { LessonReader, type QueuedLesson } from './LessonReader';
+import { Practice } from './Practice';
 import './study.css';
 
 const TIMES = [5, 10, 20, 40];
@@ -30,7 +31,8 @@ function remember(key: string, value: string): void {
 type Screen =
   | { type: 'home' }
   | { type: 'reading'; queue: QueuedLesson[]; preview?: LessonContent[] }
-  | { type: 'finished'; titles: string[] }
+  | { type: 'finished'; titles: string[]; practice: StudyModule | null }
+  | { type: 'practice'; moduleId: string; versionId: string; questions: PracticeQuestion[]; preview?: LessonContent[] }
   | { type: 'packs' };
 
 export default function StudyView({
@@ -76,7 +78,7 @@ export default function StudyView({
     if (screen.type === 'home') void refresh();
   }, [screen.type, refresh]);
 
-  const reading = screen.type === 'reading' || screen.type === 'finished';
+  const reading = screen.type === 'reading' || screen.type === 'finished' || screen.type === 'practice';
   useEffect(() => {
     onFocusChange(reading);
     return () => onFocusChange(false);
@@ -105,6 +107,42 @@ export default function StudyView({
     if (queue.length) setScreen({ type: 'reading', queue });
   }
 
+  async function practise(module: StudyModule) {
+    try {
+      const result = await api<{ versionId: string; questions: PracticeQuestion[] }>(`/study/modules/${module.id}/practice`);
+      setScreen({ type: 'practice', moduleId: module.id, ...result });
+    } catch (err) {
+      onNotice(errorMessage(err), 'warn');
+    }
+  }
+
+  /** Offered once, when a session finishes the last lesson of a module. */
+  function practiceAfter(queue: QueuedLesson[]): StudyModule | null {
+    const module = course?.modules.find((entry) => entry.id === queue.at(-1)?.moduleId);
+    const read = new Set(queue.map((lesson) => `${lesson.moduleId}/${lesson.id}`));
+    return module?.questions && module.lessons.every((lesson) => lesson.state === 'done' || read.has(`${module.id}/${lesson.id}`)) ? module : null;
+  }
+
+  if (screen.type === 'practice') {
+    const { moduleId, preview } = screen;
+    const title = (id: string) => preview?.find((lesson) => lesson.id === id)?.title ?? lessons.get(`${moduleId}/${id}`)?.title;
+    return (
+      <Practice
+        questions={screen.questions}
+        versionId={screen.versionId}
+        lessonTitle={title}
+        onClose={() => setScreen({ type: preview ? 'packs' : 'home' })}
+        onFinished={(correct) => {
+          if (!preview) void api(`/study/modules/${moduleId}/practice`, { body: { correct } }).catch(() => undefined);
+        }}
+        onLesson={(id) => {
+          const lesson = preview?.find((entry) => entry.id === id) ?? lessons.get(`${moduleId}/${id}`);
+          if (lesson) setScreen({ type: 'reading', preview, queue: [{ moduleId, id, title: lesson.title, minutes: lesson.minutes }] });
+        }}
+      />
+    );
+  }
+
   if (screen.type === 'reading') {
     const leave = () => setScreen(screen.preview ? { type: 'packs' } : { type: 'home' });
     return (
@@ -114,7 +152,7 @@ export default function StudyView({
         onAsk={screen.preview ? undefined : onAsk}
         onClose={leave}
         onFinished={() =>
-          screen.preview ? leave() : setScreen({ type: 'finished', titles: screen.queue.map((lesson) => lesson.title) })
+          screen.preview ? leave() : setScreen({ type: 'finished', titles: screen.queue.map((lesson) => lesson.title), practice: practiceAfter(screen.queue) })
         }
       />
     );
@@ -133,9 +171,16 @@ export default function StudyView({
               </li>
             ))}
           </ul>
-          <button className="reader-btn light" onClick={() => setScreen({ type: 'home' })}>
-            {t('study.backToStudy')}
-          </button>
+          <div className="study-finished-actions">
+            <button className="reader-btn light" onClick={() => setScreen({ type: 'home' })}>
+              {t('study.backToStudy')}
+            </button>
+            {screen.practice ? (
+              <button className="reader-btn outline" onClick={() => void practise(screen.practice!)}>
+                {t('practice.open', { count: screen.practice.questions })}
+              </button>
+            ) : null}
+          </div>
         </div>
       </main>
     );
@@ -175,6 +220,9 @@ export default function StudyView({
               preview: content,
               queue: content.slice(first).map((lesson) => ({ moduleId: '', id: lesson.id, title: lesson.title, minutes: lesson.minutes })),
             })
+          }
+          onPreviewPractice={(content, questions, versionId) =>
+            setScreen({ type: 'practice', moduleId: '', versionId, questions, preview: content })
           }
         />
       </main>
@@ -271,6 +319,7 @@ export default function StudyView({
                   key={module.id}
                   module={module}
                   startOpen={session?.lessons[0]?.moduleId === module.id || course.modules.length === 1}
+                  onPractice={() => void practise(module)}
                   onOpen={(lesson) => read([{ moduleId: module.id, id: lesson.id, minutes: lesson.minutesLeft }])}
                 />
               ))}
@@ -286,10 +335,12 @@ function ModuleCard({
   module,
   startOpen,
   onOpen,
+  onPractice,
 }: {
   module: StudyModule;
   startOpen: boolean;
   onOpen: (lesson: LessonSummary) => void;
+  onPractice: () => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState<boolean | null>(null);
@@ -328,6 +379,12 @@ function ModuleCard({
           </li>
         ))}
       </ul>
+      {module.questions ? (
+        <button className="study-practice" onClick={onPractice}>
+          <span>{t('practice.open', { count: module.questions })}</span>
+          {module.practice ? <span className="muted">{t('practice.best', { best: module.practice.best, total: module.practice.total })}</span> : null}
+        </button>
+      ) : null}
     </details>
   );
 }

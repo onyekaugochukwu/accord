@@ -577,6 +577,15 @@ db.exec(`
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, module_id, lesson_key)
   );
+  -- Practice questions are optional, so results are kept apart from progress and never affect it.
+  CREATE TABLE IF NOT EXISTS study_practice (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    module_id TEXT NOT NULL REFERENCES study_modules(id) ON DELETE CASCADE,
+    best INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, module_id)
+  );
 `);
 addColumn('messages', 'question_state', 'TEXT');
 addColumn('messages', 'anonymous', 'INTEGER NOT NULL DEFAULT 0');

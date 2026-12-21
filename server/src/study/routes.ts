@@ -9,8 +9,10 @@ import {
   courseOverview,
   deleteDraft,
   openLesson,
+  practiceQuestions,
   publishVersion,
   recordProgress,
+  savePractice,
   sessionFor,
   staffModules,
   staffVersion,
@@ -49,6 +51,18 @@ const progressSchema = z.object({
 studyRouter.put('/modules/:id/lessons/:lesson/progress', (req, res) => {
   const input = parse(progressSchema, req.body);
   recordProgress(me(req).workspaceId, me(req).id, param(req, 'id'), param(req, 'lesson'), input);
+  res.json({ ok: true });
+});
+
+studyRouter.get('/modules/:id/practice', (req, res) => {
+  res.json(practiceQuestions(me(req).workspaceId, param(req, 'id')));
+});
+
+const practiceSchema = z.object({ correct: z.number().int().min(0).max(60) });
+
+studyRouter.post('/modules/:id/practice', (req, res) => {
+  const { correct } = parse(practiceSchema, req.body);
+  savePractice(me(req).workspaceId, me(req).id, param(req, 'id'), correct);
   res.json({ ok: true });
 });
 

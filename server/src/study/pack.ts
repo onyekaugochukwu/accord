@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 /**
  * What a course pack holds once it has been read and checked. See docs/course-packs.md.
- * Assessed work (case studies, discussions, test questions) has no place in a pack on purpose.
+ * Assessed work (case studies, discussions, official test questions) has no place in a pack on purpose.
  */
 export interface PackLesson {
   id: string;
@@ -17,10 +17,22 @@ export interface PackLesson {
   poster: string | null;
 }
 
+export interface PracticeQuestion {
+  id: string;
+  question: string;
+  answer: string;
+  wrong: string[];
+  why: string;
+  /** The lesson to read again, if there is one. */
+  lesson: string | null;
+}
+
 export interface Pack {
   course: { id: string; title: string };
   module: { id: string; number: number; title: string };
   lessons: PackLesson[];
+  /** Optional practice. Versions from before it existed do not have it. */
+  quiz?: PracticeQuestion[];
   /** Text that only the search and the AI use, such as typed-up slides. */
   reference: { path: string; text: string }[];
 }
@@ -91,8 +103,24 @@ const manifestSchema = z.strictObject({
     )
     .min(1, 'A pack needs at least one lesson')
     .max(200),
+  quiz: path.optional(),
   reference: z.array(path).max(50).default([]),
 });
+
+const line = z.string().trim().min(1).max(600);
+const quizSchema = z
+  .array(
+    z.strictObject({
+      id,
+      question: z.string().trim().min(1, 'A question is empty').max(3000),
+      answer: line,
+      wrong: z.array(line).min(1, 'A question needs at least one wrong answer').max(5),
+      why: z.string().trim().min(1, 'Every question needs a "why"').max(1500),
+      lesson: id.optional(),
+    }),
+  )
+  .min(1, 'The file has no questions')
+  .max(60);
 
 const IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)\)/g;
 
@@ -212,10 +240,40 @@ export function readPack(input: Map<string, Buffer>): {
     }
   });
 
+  const readQuiz = (name: string): PracticeQuestion[] => {
+    const text = readText(name, 'Practice questions');
+    if (!text) return [];
+    let questions: unknown;
+    try {
+      questions = JSON.parse(text);
+    } catch (cause) {
+      error(name, `This file is not valid JSON: ${(cause as Error).message}`);
+      return [];
+    }
+    const checked = quizSchema.safeParse(questions);
+    if (!checked.success) {
+      for (const issue of checked.error.issues.slice(0, 30)) {
+        const [at, ...rest] = issue.path;
+        error(`Practice question ${Number(at ?? 0) + 1}${rest.length ? ` → ${rest.join('.')}` : ''}`, issue.message);
+      }
+      return [];
+    }
+    const ids = new Set<string>();
+    return checked.data.map((entry, index) => {
+      const where = `Practice question ${index + 1}`;
+      if (ids.has(entry.id)) error(where, `Two questions have the ID "${entry.id}"`);
+      ids.add(entry.id);
+      if (new Set([entry.answer, ...entry.wrong]).size <= entry.wrong.length) error(where, 'Two of the answers are the same');
+      if (entry.lesson && !position.has(entry.lesson)) error(where, `The lesson "${entry.lesson}" is not in this pack`);
+      return { ...entry, lesson: entry.lesson ?? null };
+    });
+  };
+
   const pack: Pack = {
     course: manifest.course,
     module: manifest.module,
     lessons,
+    quiz: manifest.quiz ? readQuiz(manifest.quiz) : [],
     reference: manifest.reference.map((name) => ({ path: name, text: readText(name, 'Reference') })),
   };
   for (const name of files.keys()) if (!used.has(name)) warn(name, 'Nothing in the pack uses this file, so it was left out');
@@ -242,11 +300,15 @@ export function packFiles(pack: Pack): [string, string][] {
       ...(lesson.captions ? { captions: lesson.captions } : {}),
       ...(lesson.poster ? { poster: lesson.poster } : {}),
     })),
+    ...(pack.quiz?.length ? { quiz: 'quiz.json' } : {}),
     ...(pack.reference.length ? { reference: pack.reference.map((entry) => entry.path) } : {}),
   };
   return [
     ['pack.json', `${JSON.stringify(manifest, null, 2)}\n`],
     ...pack.lessons.map((lesson, index): [string, string] => [lessonFile(lesson, index), `${fromFolder(lesson.body)}\n`]),
+    ...(pack.quiz?.length
+      ? [['quiz.json', `${JSON.stringify(pack.quiz.map(({ lesson, ...rest }) => (lesson ? { ...rest, lesson } : rest)), null, 2)}\n`] as [string, string]]
+      : []),
     ...pack.reference.map((entry): [string, string] => [entry.path, `${entry.text}\n`]),
   ];
 }

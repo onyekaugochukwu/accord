@@ -51,6 +51,7 @@ Accord is built for a VPS or home server: SQLite is the only database, and chat 
 - Students say how long they have, and get the next lessons that fit: 5, 10, 20 or 40 minutes
 - A quiet reading screen with one idea at a time, tables, formulas, pictures and video clips. The place is saved after every screen
 - **I'm lost** opens the question channel with the lesson already named
+- Optional practice questions for each module. Any question can be skipped, and scores never affect progress
 - Lessons arrive as **course packs** (zip files), never as source code: upload, check, preview, publish, undo. See [docs/course-packs.md](docs/course-packs.md)
 - Progress survives when lessons are edited, renamed or moved, and the knowledge base always matches the live lessons
 

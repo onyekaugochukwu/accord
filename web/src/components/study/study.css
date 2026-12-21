@@ -85,6 +85,32 @@ html[data-theme="dark"] .study-finished { background: #2c0a2d; }
 .study-finished ul { list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 17px; line-height: 1.35; margin-bottom: 14px; }
 .study-finished li { display: flex; gap: 10px; }
 
+/* ---------------- practice ---------------- */
+.study-practice { width: 100%; min-height: 44px; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--study-line); border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 700; font-size: 14px; text-align: start; }
+.study-practice:hover { border-color: var(--study-ink); }
+.study-practice .muted { flex: none; font-weight: 400; font-size: 13px; }
+.study-finished-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.reader-btn.outline { border: 1.5px solid #fff; color: #fff; }
+.practice-question .lesson-text { font-size: 21px; line-height: 1.45; }
+.practice-options { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+.practice-options button { min-height: 54px; padding: 12px 16px; border: 2px solid var(--study-line); border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: start; font-size: 16px; line-height: 1.35; font-weight: 700; }
+.practice-options button:not(:disabled):hover { border-color: var(--study-ink); }
+.practice-options button:disabled { cursor: default; color: var(--text); }
+.practice-options button.right { border-color: var(--green); background: #e3f3ee; }
+.practice-options button.wrong { border-color: #b4540a; background: #fdeedd; }
+.practice-options button.rest { color: var(--muted); }
+html[data-theme="dark"] .practice-options button.right { background: #17352c; }
+html[data-theme="dark"] .practice-options button.wrong { background: #3b2714; }
+.practice-why { margin-top: 22px; display: flex; flex-direction: column; gap: 6px; }
+.practice-why strong { font-size: 17px; }
+.practice-why .lesson-text { font-size: 18px; }
+.practice-skip { margin-inline-start: auto; }
+.practice-result { display: flex; flex-direction: column; gap: 16px; font-size: 17px; line-height: 1.5; padding-top: 60px; }
+.practice-result h1 { margin: 0; }
+.practice-result h2 { font-size: 18px; margin-top: 10px; }
+.practice-result ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.practice-result li button { min-height: 44px; text-align: start; }
+
 /* ---------------- course packs (staff) ---------------- */
 .packs { max-width: 820px; margin: 0 auto; padding: 26px 24px 60px; display: flex; flex-direction: column; gap: 18px; line-height: 1.5; }
 .pack-card { border: 1px solid var(--study-line); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }

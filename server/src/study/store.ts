@@ -195,6 +195,7 @@ function compare(next: VersionRow, live: VersionRow | null): { lessons: LessonCh
   if (before) {
     if (before.course.title !== after.course.title) other.push('Course title');
     if (before.module.title !== after.module.title || before.module.number !== after.module.number) other.push('Module title or number');
+    if (JSON.stringify(before.quiz ?? []) !== JSON.stringify(after.quiz ?? [])) other.push('Practice questions');
     if (JSON.stringify(before.reference) !== JSON.stringify(after.reference)) other.push('Reference text for the AI');
   }
   return { lessons, other };
@@ -247,6 +248,7 @@ export function staffVersion(workspaceId: string, versionId: string) {
     warnings: safeJson<PackProblem[]>(version.warnings, []),
     changes: compare(version, live),
     lessons: pack.lessons.map((lesson) => lessonView(version, lesson)),
+    quiz: pack.quiz ?? [],
   };
 }
 
@@ -312,6 +314,7 @@ export function versionZip(workspaceId: string, versionId: string): { name: stri
 /**
  * Puts the live lessons into the knowledge base in place of the old ones, so that search and the AI
  * agree with what people read. The lessons are already live if this fails, so it only warns.
+ * Practice questions stay out, or the AI would quote their answers.
  */
 async function refreshSearch(workspaceId: string, moduleId: string): Promise<string | null> {
   const liveId = getModule(workspaceId, moduleId).live_version_id;
@@ -406,6 +409,11 @@ export function courseOverview(workspaceId: string, userId: string) {
     .prepare('SELECT * FROM study_modules WHERE workspace_id=? AND live_version_id IS NOT NULL')
     .all(workspaceId) as unknown as ModuleRow[];
   const progress = progressOf(userId);
+  const practice = new Map(
+    (db.prepare('SELECT module_id, best, total FROM study_practice WHERE user_id=?').all(userId) as { module_id: string; best: number; total: number }[]).map(
+      (row) => [row.module_id, { best: row.best, total: row.total }],
+    ),
+  );
   const modules = rows
     .map((module) => {
       const pack = packOf(getVersion(workspaceId, module.live_version_id!));
@@ -415,6 +423,8 @@ export function courseOverview(workspaceId: string, userId: string) {
         course: pack.course,
         number: pack.module.number,
         title: pack.module.title,
+        questions: pack.quiz?.length ?? 0,
+        practice: practice.get(module.id) ?? null,
         lessons: pack.lessons.map((lesson) => {
           const row = progress.get(`${module.id}/${lesson.id}`);
           const state = stateOf(row, revised.get(lesson.id));
@@ -504,6 +514,24 @@ export function recordProgress(
   const row = progressOf(userId).get(`${moduleId}/${lessonId}`);
   if (!input.done && row?.status === 'done') return;
   saveProgress(userId, version, lessonId, input.step, input.done);
+}
+
+export function practiceQuestions(workspaceId: string, moduleId: string) {
+  const version = liveVersion(workspaceId, moduleId);
+  const questions = packOf(version).quiz ?? [];
+  if (!questions.length) throw new HttpError(404, 'This module has no practice questions');
+  return { versionId: version.id, questions };
+}
+
+/** Keeps the best score. It is only for the student: nothing is locked or unlocked by it. */
+export function savePractice(workspaceId: string, userId: string, moduleId: string, correct: number): void {
+  const total = practiceQuestions(workspaceId, moduleId).questions.length;
+  if (correct > total) throw new HttpError(400, 'Invalid result');
+  db.prepare(
+    `INSERT INTO study_practice (user_id,module_id,best,total,updated_at) VALUES (?,?,?,?,?)
+     ON CONFLICT(user_id,module_id) DO UPDATE SET updated_at=excluded.updated_at,
+       best=CASE WHEN total=excluded.total THEN MAX(best,excluded.best) ELSE excluded.best END, total=excluded.total`,
+  ).run(userId, moduleId, correct, total, now());
 }
 
 /** Students can open files of any version that was published, since they may still be reading an older one. */

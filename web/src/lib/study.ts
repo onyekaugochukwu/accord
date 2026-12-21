@@ -13,10 +13,21 @@ export interface LessonSummary {
   state: LessonState;
 }
 
+export interface PracticeQuestion {
+  id: string;
+  question: string;
+  answer: string;
+  wrong: string[];
+  why: string;
+  lesson: string | null;
+}
+
 export interface StudyModule {
   id: string;
   number: number;
   title: string;
+  questions: number;
+  practice: { best: number; total: number } | null;
   lessons: LessonSummary[];
 }
 
@@ -93,6 +104,7 @@ export interface StaffVersion {
   warnings: PackProblem[];
   changes: { lessons: LessonChange[]; other: string[] };
   lessons: LessonContent[];
+  quiz: PracticeQuestion[];
 }
 
 export async function uploadPack(file: File): Promise<{ versionId: string | null; problems: PackProblem[] }> {

@@ -1267,6 +1267,67 @@ Object.assign(ar, {
   'study.emptyBody': 'ستظهر دروسك هنا عندما تنشرها مدرستك.',
 });
 
+Object.assign(en, {
+  'practice.open': '{count} practice questions (optional)',
+  'practice.best': 'Best: {best} of {total}',
+  'practice.optional': 'Optional practice. Skip any question you like.',
+  'practice.position': '{at} of {total}',
+  'practice.skip': 'Skip',
+  'practice.leave': 'Leave practice',
+  'practice.right': 'That’s right',
+  'practice.notQuite': 'Not quite',
+  'practice.seeResult': 'See result',
+  'practice.score': '{right} of {total} right',
+  'practice.skippedCount': 'You skipped {count}.',
+  'practice.readAgain': 'Worth another look',
+  'practice.allRight': 'You got every one. Well done.',
+});
+Object.assign(es, {
+  'practice.open': '{count} preguntas de práctica (opcional)',
+  'practice.best': 'Mejor: {best} de {total}',
+  'practice.optional': 'Práctica opcional. Sáltate las preguntas que quieras.',
+  'practice.position': '{at} de {total}',
+  'practice.skip': 'Saltar',
+  'practice.leave': 'Salir de la práctica',
+  'practice.right': 'Correcto',
+  'practice.notQuite': 'No exactamente',
+  'practice.seeResult': 'Ver resultado',
+  'practice.score': '{right} de {total} correctas',
+  'practice.skippedCount': 'Te saltaste {count}.',
+  'practice.readAgain': 'Merece otro vistazo',
+  'practice.allRight': 'Las acertaste todas. Muy bien.',
+});
+Object.assign(fr, {
+  'practice.open': '{count} questions d’entraînement (facultatif)',
+  'practice.best': 'Meilleur : {best} sur {total}',
+  'practice.optional': 'Entraînement facultatif. Passez les questions que vous voulez.',
+  'practice.position': '{at} sur {total}',
+  'practice.skip': 'Passer',
+  'practice.leave': 'Quitter l’entraînement',
+  'practice.right': 'C’est juste',
+  'practice.notQuite': 'Pas tout à fait',
+  'practice.seeResult': 'Voir le résultat',
+  'practice.score': '{right} sur {total} justes',
+  'practice.skippedCount': 'Vous en avez passé {count}.',
+  'practice.readAgain': 'À revoir',
+  'practice.allRight': 'Tout est juste. Bravo.',
+});
+Object.assign(ar, {
+  'practice.open': '{count} أسئلة تدريب (اختياري)',
+  'practice.best': 'الأفضل: {best} من {total}',
+  'practice.optional': 'تدريب اختياري. يمكنك تخطي أي سؤال.',
+  'practice.position': '{at} من {total}',
+  'practice.skip': 'تخطٍ',
+  'practice.leave': 'مغادرة التدريب',
+  'practice.right': 'إجابة صحيحة',
+  'practice.notQuite': 'ليس تمامًا',
+  'practice.seeResult': 'عرض النتيجة',
+  'practice.score': '{right} من {total} صحيحة',
+  'practice.skippedCount': 'تخطيت {count}.',
+  'practice.readAgain': 'يستحق المراجعة',
+  'practice.allRight': 'أجبت عنها كلها. أحسنت.',
+});
+
 const dictionaries: Record<Locale, Dictionary> = { en, es, fr, ar };
 
 export function hasStoredLocale(): boolean {

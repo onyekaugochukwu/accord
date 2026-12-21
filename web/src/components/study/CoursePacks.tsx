@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../lib/api';
 import { fmtDateLabel, fmtTime } from '../../lib/format';
-import { uploadPack, type LessonContent, type PackProblem, type StaffModule, type StaffVersion } from '../../lib/study';
+import { uploadPack, type LessonContent, type PackProblem, type PracticeQuestion, type StaffModule, type StaffVersion } from '../../lib/study';
 import { Icon } from '../Icon';
 
 const when = (at: number) => `${fmtDateLabel(at)}, ${fmtTime(at)}`;
@@ -27,10 +27,12 @@ export function CoursePacks({
   isAdmin,
   onNotice,
   onPreview,
+  onPreviewPractice,
 }: {
   isAdmin: boolean;
   onNotice: (text: string, kind?: 'info' | 'warn' | 'success') => void;
   onPreview: (lessons: LessonContent[], first: number) => void;
+  onPreviewPractice: (lessons: LessonContent[], questions: PracticeQuestion[], versionId: string) => void;
 }) {
   const [modules, setModules] = useState<StaffModule[] | null>(null);
   const [version, setVersion] = useState<StaffVersion | null>(null);
@@ -230,6 +232,11 @@ export function CoursePacks({
               ))}
             </ol>
             <div className="pack-actions">
+              {version.quiz.length ? (
+                <button className="btn btn-ghost btn-small" onClick={() => preview(version, () => onPreviewPractice(version.lessons, version.quiz, version.id))}>
+                  Practice questions ({version.quiz.length})
+                </button>
+              ) : null}
               <a className="btn btn-ghost btn-small" href={`/api/study/staff/versions/${version.id}/download`} download>
                 Download to edit
               </a>

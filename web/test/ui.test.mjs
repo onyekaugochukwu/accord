@@ -410,7 +410,9 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
         module: { id: 'one', number: 1, title: 'Describing data' },
         lessons: list.map(({ id, title, requires = [] }) => ({ id, title, requires, file: `${id}.md`, minutes: 2 })),
       };
-      const files = [['pack.json', JSON.stringify(manifest)], ...list.map(({ id, text }) => [`${id}.md`, text])];
+      if (list[1]) manifest.quiz = 'quiz.json';
+      const quiz = ['Two', 'Four'].map((answer, at) => ({ id: `q${at}`, question: `Question ${at + 1}?`, answer, wrong: ['Seven', 'Nine'], why: `It is ${answer}.`, lesson: list[at]?.id ?? 'mean' }));
+      const files = [['pack.json', JSON.stringify(manifest)], ...(list[1] ? [['quiz.json', JSON.stringify(quiz)]] : []), ...list.map(({ id, text }) => [`${id}.md`, text])];
       writeFileSync(path, writeZip(files.map(([file, text]) => [file, Buffer.from(text)])));
       return path;
     };
@@ -452,6 +454,20 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await press(page, 'Next');
     await see(page, 'Still the old middle.');
     await page.locator('.reader-head .icon-btn').click();
+    await see(page, '1 of 2 done');
+
+    await press(page, '2 practice questions (optional)', '.study-practice');
+    await see(page, 'Question 1?');
+    await press(page, 'Seven', '.practice-options button');
+    await see(page, 'It is Two.');
+    await look(page, 'phone-practice');
+    await press(page, 'Next');
+    await press(page, 'Skip');
+    await see(page, '0 of 2 right');
+    await see(page, 'You skipped 1.');
+    await look(page, 'phone-practice-result');
+    await press(page, 'Back to Study');
+    await see(page, 'Best: 0 of 2');
     await see(page, '1 of 2 done');
 
     await upload(pack('better.zip', lessons(true)));

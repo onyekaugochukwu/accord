@@ -269,12 +269,36 @@ test('search holds the live lessons only, and nothing from older versions', asyn
   assert.doesNotMatch(stored(), /Old words/);
 });
 
+test('practice questions are checked, optional, kept out of search, and only the best score is kept', async () => {
+  const question = (id: string, extra = {}) => ({ id, question: 'What is 1 + 1?', answer: '2', wrong: ['1', '3'], why: 'Count it.', lesson: 'mean', ...extra });
+  const withQuiz = (questions: unknown) => makePack(undefined, { 'quiz.json': JSON.stringify(questions) }, { quiz: 'quiz.json' });
+  const found = errorsIn(withQuiz([question('a', { wrong: ['2'] }), question('a', { lesson: 'ghost' })]));
+  assert.match(found, /question 1: Two of the answers are the same/);
+  assert.match(found, /question 2: Two questions have the ID "a"/);
+  assert.match(found, /question 2: The lesson "ghost" is not in this pack/);
+  assert.match(errorsIn(withQuiz([{ ...question('a'), why: undefined }])), /question 1 → why/);
+
+  await publish(withQuiz([question('a'), question('b', { answer: 'Secret answer' })]));
+  const before = await states('mod');
+  const id = await moduleId();
+  assert.equal((await call('mod', 'GET', `/modules/${id}/practice`)).questions.length, 2);
+  for (const correct of [1, 2, 0]) assert.equal((await call('mod', 'POST', `/modules/${id}/practice`, { correct })).status, 200);
+  assert.equal((await call('mod', 'POST', `/modules/${id}/practice`, { correct: 3 })).status, 400);
+  const [module] = (await course('mod')).modules;
+  assert.deepEqual([module.questions, module.practice], [2, { best: 2, total: 2 }]);
+  assert.deepEqual(await states('mod'), before, 'practice changes no progress');
+  assert.equal(db.prepare("SELECT 1 FROM kb_chunks WHERE text LIKE '%Secret answer%'").get(), undefined);
+  await publish(makePack());
+  assert.equal((await call('mod', 'GET', `/modules/${id}/practice`)).status, 404);
+});
+
 test('clips play from the middle, are stored once, and are private to the school', async () => {
   const clip = Buffer.alloc(5000, 7);
   const withClip = (body: string) =>
     makePack([lesson('mean', 3, [], { video: 'clips/mean.mp4', captions: 'clips/mean.vtt' })], {
+      'quiz.json': JSON.stringify([{ id: 'a', question: 'Q', answer: '1', wrong: ['2'], why: 'W' }]),
       'clips/mean.mp4': clip, 'clips/mean.vtt': 'WEBVTT', 'images/bars.png': 'png', 'lessons/mean.md': `${body} ![Bars](../images/bars.png)`,
-    });
+    }, { quiz: 'quiz.json' });
   const draft = (await upload(withClip('One'))).versionId;
   const asset = `/assets/${draft}?path=clips%2Fmean.mp4`;
   const get = (user: string, path: string, headers = {}) => fetch(base + path, { headers: { cookie: cookies[user]!, ...headers } });
