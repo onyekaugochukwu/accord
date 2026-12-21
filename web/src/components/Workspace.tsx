@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Bootstrap,
   Channel,
@@ -30,8 +30,11 @@ import { NotificationsModal } from './NotificationsModal';
 import { PinsModal } from './PinsModal';
 import { ScheduleAnnouncementModal } from './ScheduleAnnouncementModal';
 import { EventsModal } from './EventsModal';
-import { forgetUnsent } from '../lib/drafts';
+import { forgetUnsent, readUnsent, saveUnsent } from '../lib/drafts';
 import { markWelcomed, shouldWelcome, WelcomeModal } from './WelcomeModal';
+
+// Study brings its own styles and the math fonts, so they load only for people who open it.
+const StudyView = lazy(() => import('./study/StudyView'));
 
 const DEFAULT_SETTINGS: WorkspaceSettings = {
   attribution: 'admin',
@@ -135,7 +138,7 @@ export function Workspace({
 
   const initial = useMemo(() => {
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    return { channel: params.get('c'), thread: params.get('t') };
+    return { channel: params.get('c'), thread: params.get('t'), study: params.has('study') };
   }, []);
 
   const [channels, setChannels] = useState<Channel[]>(boot.channels ?? []);
@@ -153,6 +156,11 @@ export function Workspace({
     return initial.channel && ids.has(initial.channel) ? initial.channel : homeChannel(boot.channels ?? []);
   });
   const [threadId, setThreadId] = useState<string | null>(initial.thread);
+  // On a phone, students start with their next lesson instead of unread messages.
+  const [studying, setStudying] = useState(
+    () => initial.study || (Boolean(boot.studyAvailable) && !canReview && !initial.channel && window.innerWidth <= 700),
+  );
+  const [reading, setReading] = useState(false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [askedAnonymously, setAskedAnonymously] = useState<Set<string>>(new Set());
@@ -193,8 +201,9 @@ export function Workspace({
   const triageTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    activeChannelRef.current = activeChannelId;
-  }, [activeChannelId]);
+    // A channel hidden behind Study is not being read, so its messages must stay unread.
+    activeChannelRef.current = studying ? null : activeChannelId;
+  }, [activeChannelId, studying]);
   useEffect(() => {
     threadParentRef.current = thread?.parent.id ?? threadId;
   }, [thread, threadId]);
@@ -761,15 +770,19 @@ export function Workspace({
 
   useEffect(() => {
     const params = new URLSearchParams();
-    if (activeChannelId) params.set('c', activeChannelId);
-    if (threadId) params.set('t', threadId);
+    if (studying) params.set('study', '');
+    else {
+      if (activeChannelId) params.set('c', activeChannelId);
+      if (threadId) params.set('t', threadId);
+    }
     const next = params.toString();
     if (window.location.hash.replace(/^#/, '') !== next) {
       window.history.replaceState(null, '', next ? `#${next}` : window.location.pathname);
     }
-  }, [activeChannelId, threadId]);
+  }, [activeChannelId, threadId, studying]);
 
   useEffect(() => {
+    if (studying) return;
     if (!activeChannelId) {
       setMessages([]);
       return;
@@ -793,7 +806,7 @@ export function Workspace({
     return () => {
       cancelled = true;
     };
-  }, [activeChannelId, markRead, showToast]);
+  }, [activeChannelId, studying, markRead, showToast]);
 
   useEffect(() => {
     if (!activeChannelId || !threadId) {
@@ -824,12 +837,24 @@ export function Workspace({
   }, [me.id]);
 
   function selectChannel(channelId: string, openThreadId: string | null = null) {
+    setStudying(false);
     setActiveChannelId(channelId);
     setThreadId(openThreadId);
   }
 
+  /** Opens the question channel with the lesson already named, after anything typed there before. */
+  function askAboutLesson(lesson: string) {
+    if (!questionChannel) return;
+    const key = `${me.id}.${questionChannel.id}`;
+    const { text } = readUnsent(key);
+    const about = t('study.lostDraft', { lesson });
+    if (!text.includes(about.trim())) saveUnsent(key, { text: `${text ? `${text}\n` : ''}${about}` });
+    selectChannel(questionChannel.id);
+  }
+
   const jumpTo = useCallback(
     (channelId: string, messageId: string) => {
+      setStudying(false);
       setActiveChannelId(channelId);
       setThreadId(messageId);
       setModal(null);
@@ -1050,14 +1075,14 @@ export function Workspace({
   const typingName = activeChannelId ? typingByChannel[activeChannelId] ?? null : null;
 
   return (
-    <div className="app">
+    <div className={`app ${reading ? 'app-reading' : ''}`}>
       <a className="skip-link" href="#main-content">{t('nav.skip')}</a>
       <Sidebar
         workspace={workspace}
         me={meState}
         channels={channels}
         users={users}
-        activeChannelId={activeChannelId}
+        activeChannelId={studying ? null : activeChannelId}
         online={online}
         isAdmin={isAdmin}
         canReview={canReview}
@@ -1073,6 +1098,13 @@ export function Workspace({
         onOpenWorkspaceSettings={openWorkspaceSettings}
         onOpenAppearance={() => void openSettings('appearance')}
         onBrowseChannels={() => setModal({ type: 'browse' })}
+        showStudy={canReview || Boolean(boot.studyAvailable)}
+        studying={studying}
+        onOpenStudy={() => {
+          setMobileSidebarOpen(false);
+          setThreadId(null);
+          setStudying(true);
+        }}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebarCollapse={() => setSidebarCollapsed((value) => !value)}
         onOpenKb={() => setModal({ type: 'kb' })}
@@ -1093,7 +1125,18 @@ export function Workspace({
         onNewWorkspace={() => void createWorkspace()}
       />
 
-      {activeChannel ? (
+      {studying ? (
+        <Suspense fallback={<main className="main empty-main" id="main-content">{t('common.loading')}</main>}>
+          <StudyView
+            isAdmin={isAdmin}
+            canReview={canReview}
+            onToggleSidebar={() => setMobileSidebarOpen((open) => !open)}
+            onFocusChange={setReading}
+            onAsk={questionChannel ? askAboutLesson : undefined}
+            onNotice={showToast}
+          />
+        </Suspense>
+      ) : activeChannel ? (
         <ChannelView
           channel={activeChannel}
           users={users}
@@ -1140,7 +1183,7 @@ export function Workspace({
         <button className="sidebar-scrim" onClick={() => setMobileSidebarOpen(false)} aria-label={t('nav.closeChannels')} />
       ) : null}
 
-      {activeChannel && threadId ? (
+      {activeChannel && threadId && !studying ? (
         <ThreadPanel
           channel={activeChannel}
           thread={thread}
@@ -1305,6 +1348,7 @@ export function Workspace({
           onNotice={showToast}
           onJoined={(channelId) => {
             setModal(null);
+            setStudying(false);
             setActiveChannelId(channelId);
             void refreshChannels();
           }}

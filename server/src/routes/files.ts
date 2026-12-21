@@ -53,8 +53,12 @@ filesRouter.post(
   }),
 );
 
-function sendStoredFile(res: Response, file: StoredFileRow, next: (error?: unknown) => void): void {
-  const inline = INLINE_TYPES.has(file.mime);
+export function sendStoredFile(
+  res: Response,
+  file: StoredFileRow,
+  next: (error?: unknown) => void,
+  inline = INLINE_TYPES.has(file.mime),
+): void {
   const ascii = file.name.replace(/[^\x20-\x7e]|["\\%]/g, '_');
   const encoded = encodeURIComponent(file.name).replace(
     /['()*]/g,

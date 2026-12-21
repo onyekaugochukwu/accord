@@ -172,6 +172,7 @@ export function eraseAccount(userId: string, withMessages: boolean): void {
       'mfa_recovery_codes',
       'notification_preferences',
       'push_subscriptions',
+      'study_progress',
       'notifications',
     ]) {
       db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(userId);

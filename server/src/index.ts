@@ -30,6 +30,7 @@ import { startReminderScheduler } from './reminders.js';
 import { startKbSyncScheduler } from './kb-sync.js';
 import { eventsRouter } from './routes/events.js';
 import { ssoRouter } from './routes/sso.js';
+import { studyRouter } from './study/routes.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -130,6 +131,7 @@ app.use('/api', filesRouter);
 app.use('/api', channelRouter);
 app.use('/api', messageRouter);
 app.use('/api', eventsRouter);
+app.use('/api/study', studyRouter);
 app.use('/api/admin', groupsRouter);
 app.use('/api/admin', reviewRouter);
 app.use('/api/admin', adminRouter);

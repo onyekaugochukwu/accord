@@ -395,4 +395,86 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     assert.match(worker, /index\.html/);
     assert.match(worker, /assets\/index-[\w-]+\.js/);
   });
+
+  test('a teacher publishes a course pack, a student studies it, and an update keeps their place', async () => {
+    const { writeZip } = await import('../../server/dist/study/zip.js');
+    const lessons = (edited) => [
+      { id: 'mean', title: 'Sharing equally', text: `${edited ? 'Better words.' : 'Five friends share sweets.'}\n\n---\n\n\`\`\`math\n\\bar{x} = \\frac{20}{5}\n\`\`\`\n\n| Data | Mean |\n| --- | --- |\n| 1, 7 | 4 |` },
+      { id: 'median', title: 'Finding the middle', text: edited ? 'New middle.' : 'Old middle.\n\n---\n\nStill the old middle.', requires: ['mean'] },
+    ];
+    const pack = (name, list) => {
+      const path = join(dataDir, name);
+      const manifest = {
+        format: 1,
+        course: { id: 'stats', title: 'Statistics' },
+        module: { id: 'one', number: 1, title: 'Describing data' },
+        lessons: list.map(({ id, title, requires = [] }) => ({ id, title, requires, file: `${id}.md`, minutes: 2 })),
+        discussion: 'talk.md',
+      };
+      const files = [['pack.json', JSON.stringify(manifest)], ['talk.md', 'Is the mean typical?'], ...list.map(({ id, text }) => [`${id}.md`, text])];
+      writeFileSync(path, writeZip(files.map(([file, text]) => [file, Buffer.from(text)])));
+      return path;
+    };
+    const upload = async (path) => {
+      const [chooser] = await Promise.all([teacher.waitForFileChooser(), press(teacher, 'Upload a course pack')]);
+      await chooser.accept([path]);
+    };
+
+    await press(teacher, 'Study', '.side-study');
+    await press(teacher, 'Course packs', '.chan-head button');
+    await upload(pack('bad.zip', [{ ...lessons()[0], requires: ['ghost'] }]));
+    await see(teacher, 'bad.zip was not saved');
+    await see(teacher, 'which is not in this pack');
+    await upload(pack('good.zip', lessons()));
+    await see(teacher, 'Describing data, version 1');
+    await press(teacher, 'Finding the middle', '.pack-lessons button');
+    await see(teacher, 'Old middle.');
+    await press(teacher, 'Next');
+    await press(teacher, 'Finish');
+    await press(teacher, 'Publish', '.pack-actions button');
+    await see(teacher, 'Version 1 is live');
+
+    const { cookie } = await api('', 'POST', '/register', { inviteCode: invite, name: 'Sol Student', email: 'sol@example.test', password });
+    const page = await open(phone, '/', cookie);
+    await see(page, 'How long have you got?');
+    await press(page, 'Look around first');
+    await page.locator('.study-times button').click();
+    await see(page, 'Your next 4 minutes');
+    await look(page, 'phone-study');
+    await press(page, 'Start');
+    await see(page, 'Five friends share sweets.');
+    assert.equal(await page.$eval('.sidebar', (node) => getComputedStyle(node).display), 'none', 'nothing else is on the screen');
+    await look(page, 'phone-reading');
+    await press(page, 'Next');
+    await page.locator('.katex').wait();
+    await look(page, 'phone-math');
+    await press(page, 'Next lesson');
+    await see(page, 'Old middle.');
+    await press(page, 'Next');
+    await see(page, 'Still the old middle.');
+    await page.locator('.reader-head .icon-btn').click();
+    await see(page, '1 of 2 done');
+
+    await upload(pack('better.zip', lessons(true)));
+    await see(teacher, 'What changes compared with version 1');
+    await teacher.locator('.pack-changes li input').click();
+    await look(teacher, 'laptop-pack-changes');
+    await press(teacher, 'Publish', '.pack-actions button');
+    await see(teacher, 'Version 2 is live');
+
+    await page.reload();
+    await see(page, 'Updated');
+    await press(page, 'Continue');
+    await see(page, 'Still the old middle.');
+    await press(page, 'I’m lost');
+    await page.locator('.chan-title ::-p-text(questions)').wait();
+    assert.match(await page.$eval('.composer-input', (node) => node.value ?? node.textContent), /stuck on the lesson “Finding the middle”/);
+
+    await press(teacher, 'Undo: back to version 1');
+    await see(teacher, 'Version 1 is live');
+    await page.goto(`${origin}/#study`);
+    await page.reload();
+    await see(page, '1 of 2 done');
+    assert.equal(await page.$('.study-mark.updated'), null, 'the update was taken back');
+  });
 });

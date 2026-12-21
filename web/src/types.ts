@@ -199,6 +199,8 @@ export interface Bootstrap {
   theme?: string;
   canBroadcast?: boolean;
   emailAvailable?: boolean;
+  /** Lessons are published, so members can study. */
+  studyAvailable?: boolean;
   workspaces?: WorkspaceChoice[];
 }
 

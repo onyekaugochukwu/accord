@@ -1,3 +1,4 @@
+import { hasLiveLessons } from '../study/store.js';
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -138,6 +139,7 @@ export function bootstrapPayload(req: AuthedRequest) {
     passwordResetEnabled,
     theme: baseSettings.theme || 'system',
     canBroadcast: canUseBroadcastMentions(user, baseSettings),
+    studyAvailable: !pending && hasLiveLessons(workspace.id),
     emailAvailable: Boolean(smtp?.enabled && smtp.host && smtp.fromEmail),
     workspaces: workspaceChoices.map((choice) => ({
       id: choice.workspace_id,

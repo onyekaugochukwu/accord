@@ -37,6 +37,9 @@ interface Props {
   onOpenWorkspaceSettings: () => void;
   onOpenAppearance: () => void;
   onBrowseChannels: () => void;
+  showStudy: boolean;
+  studying: boolean;
+  onOpenStudy: () => void;
 }
 
 export function Sidebar({
@@ -72,6 +75,9 @@ export function Sidebar({
   onOpenWorkspaceSettings,
   onOpenAppearance,
   onBrowseChannels,
+  showStudy,
+  studying,
+  onOpenStudy,
 }: Props) {
   const { t } = useI18n();
   const [filter, setFilter] = useState('');
@@ -180,6 +186,11 @@ export function Sidebar({
         </label>
 
         <div className="side-scroll">
+          {showStudy ? (
+            <button className={`snav side-study ${studying ? 'active' : ''}`} onClick={onOpenStudy} aria-current={studying ? 'page' : undefined}>
+              <Icon name="clock" size={17} /> {t('nav.study')}
+            </button>
+          ) : null}
           <button className="snav" onClick={onOpenNotifications}>
             <Icon name="bell" size={17} /> {t('nav.notifications')}
             {unreadNotifications > 0 ? (

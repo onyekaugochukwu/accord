@@ -1288,3 +1288,8 @@ html[data-theme="dark"] .composer-broadcast-warning.denied { background: #3a1d1d
 .notify-prompt p { margin: 4px 0 10px; }
 .notify-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .notify-on { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 8px; font-weight: 700; color: var(--green); }
+
+/* ---------------- study ---------------- */
+.side-study { height: 34px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+.side-study.active, .side-study.active:hover { background: #fff; color: var(--aubergine); }
+.app-reading .rail, .app-reading .sidebar { display: none; }

@@ -526,6 +526,58 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_attachments_file ON message_attachments(file_id);
   CREATE INDEX IF NOT EXISTS idx_kb_docs_file ON kb_documents(file_id);
 `);
+// Study (Pacer). Lessons are data: they arrive as course packs and are never part of the source code.
+// Everyone sees a module's live version. Older versions stay, so a publish can be undone.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS study_modules (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    course_key TEXT NOT NULL,
+    module_key TEXT NOT NULL,
+    live_version_id TEXT,
+    kb_document_id TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE (workspace_id, course_key, module_key)
+  );
+  CREATE TABLE IF NOT EXISTS study_versions (
+    id TEXT PRIMARY KEY,
+    module_id TEXT NOT NULL REFERENCES study_modules(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL,
+    pack TEXT NOT NULL,
+    warnings TEXT NOT NULL DEFAULT '[]',
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    published_at INTEGER,
+    replaced_version_id TEXT,
+    UNIQUE (module_id, number)
+  );
+  CREATE TABLE IF NOT EXISTS study_assets (
+    version_id TEXT NOT NULL REFERENCES study_versions(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    file_id TEXT NOT NULL REFERENCES stored_files(id),
+    PRIMARY KEY (version_id, path)
+  );
+  CREATE INDEX IF NOT EXISTS idx_study_assets_file ON study_assets(file_id);
+  -- Lessons that staff marked as really changed, so people who finished them are told.
+  CREATE TABLE IF NOT EXISTS study_revisions (
+    version_id TEXT NOT NULL REFERENCES study_versions(id) ON DELETE CASCADE,
+    module_id TEXT NOT NULL REFERENCES study_modules(id) ON DELETE CASCADE,
+    lesson_key TEXT NOT NULL,
+    PRIMARY KEY (version_id, lesson_key)
+  );
+  -- Keyed by the lesson's permanent ID, so renaming, moving or editing a lesson keeps everyone's place.
+  CREATE TABLE IF NOT EXISTS study_progress (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    module_id TEXT NOT NULL REFERENCES study_modules(id) ON DELETE CASCADE,
+    lesson_key TEXT NOT NULL,
+    version_id TEXT NOT NULL REFERENCES study_versions(id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('started','done')),
+    step INTEGER NOT NULL DEFAULT 0,
+    completed_at INTEGER,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, module_id, lesson_key)
+  );
+`);
 addColumn('messages', 'question_state', 'TEXT');
 addColumn('messages', 'anonymous', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('ai_drafts', 'prompt_version', 'INTEGER NOT NULL DEFAULT 1');

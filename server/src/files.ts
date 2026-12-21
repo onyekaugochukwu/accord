@@ -12,7 +12,7 @@ export interface StoredFileRow {
   id: string;
   workspace_id: string;
   uploader_id: string;
-  purpose: 'attachment' | 'kb';
+  purpose: 'attachment' | 'kb' | 'study';
   channel_id: string | null;
   name: string;
   mime: string;
@@ -162,7 +162,7 @@ function removeFromDisk(path: string): boolean {
 }
 
 /**
- * Deletes every stored file that no live message or knowledge-base document refers to. All deletion
+ * Deletes every stored file that no live message, knowledge-base document or course pack refers to. All deletion
  * paths (messages, retention, documents, workspaces) rely on this instead of tracking files themselves.
  * Uploads that were never attached are kept for a day. Files on disk without a database row are left
  * alone, so restoring an older backup cannot destroy newer files.
@@ -174,6 +174,7 @@ export function sweepStoredFiles(): number {
        WHERE NOT EXISTS (SELECT 1 FROM message_attachments a JOIN messages m ON m.id=a.message_id
                          WHERE a.file_id=f.id AND m.deleted_at IS NULL)
          AND NOT EXISTS (SELECT 1 FROM kb_documents d WHERE d.file_id=f.id)
+         AND NOT EXISTS (SELECT 1 FROM study_assets s WHERE s.file_id=f.id)
          AND (f.attached_at IS NOT NULL OR f.created_at < ?
               OR NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id=f.workspace_id))`,
     )

@@ -47,6 +47,14 @@ Accord is built for a VPS or home server: SQLite is the only database, and chat 
 - Localization with English, Spanish, French, and Arabic dictionaries, per-user and per-workspace locale preferences, RTL layout, and English fallback
 - First-run setup, a short welcome for new members, invite-code registration, admin-created accounts, profile/password management
 
+### Study (Pacer)
+- Students say how long they have, and get the next lessons that fit: 5, 10, 20 or 40 minutes
+- A quiet reading screen with one idea at a time, tables, formulas, pictures and video clips. The place is saved after every screen
+- **I'm lost** opens the question channel with the lesson already named
+- Each module's case study and discussion prompt beside its lessons
+- Lessons arrive as **course packs** (zip files), never as source code: upload, check, preview, publish, undo. See [docs/course-packs.md](docs/course-packs.md)
+- Progress survives when lessons are edited, renamed or moved, and the knowledge base always matches the live lessons
+
 ### Knowledge base
 - Admin sources: pasted text, PDF, Zoom transcripts (`.vtt`), audio, video, and web URLs
 - **PDF.js** extracts text with page numbers in the browser
@@ -374,6 +382,7 @@ Whisper downloads model weights from Hugging Face on first use and caches them i
 
 Files are stored under random names in `data/files/` and served only after a permission check on every request:
 
+- Pictures and clips in lessons open for every member once the lesson is published, and for staff before that.
 - An attachment opens for anyone who can read its channel. Deleting the message deletes the file.
 - A knowledge-base PDF opens for reviewers, and for members once a published answer they can read cites it. They can then read the whole PDF, not only the cited page.
 - Images and PDFs open in the browser; every other type downloads.
@@ -394,7 +403,7 @@ Back up `data/` (SQLite database plus `secret.key` if generated). Include `data/
 - Role changes and disables are propagated to live sockets (a demoted admin immediately leaves the admin room; a disabled user is disconnected).
 - Same-origin checks on mutating requests; HttpOnly, SameSite=Lax session cookies; scrypt password hashing; login throttling.
 - API keys never leave the server after saving.
-- AI output is still untrusted text: the client renders Markdown-like formatting with React nodes (no `dangerouslySetInnerHTML`) and only links to `http(s)` URLs.
+- AI output is still untrusted text: the client renders Markdown-like formatting with React nodes (no `dangerouslySetInnerHTML`) and only links to `http(s)` URLs. Lesson formulas are drawn by KaTeX, with commands that can load or link to anything turned off.
 - URL ingestion is admin-only and blocks localhost/private IP literals, but cannot fully prevent DNS-based SSRF or redirects to private hosts. Keep the KB manager limited to trusted admins.
 - Custom provider base URLs are admin-only and can reach internal services. Treat admin access as server-level trust.
 
@@ -408,6 +417,7 @@ accord/
 │   ├── src/
 │   │   ├── ai/                provider adapters, drafting pipeline, web search
 │   │   ├── routes/            auth/meta, channels, messages, admin, KB
+│   │   ├── study/             course packs, publishing, progress, and session planning
 │   │   ├── services/          message hydration, mentions, channel lists
 │   │   ├── db.ts              schema + settings
 │   │   ├── search-engine.ts   FTS5 + vector hybrid retrieval
