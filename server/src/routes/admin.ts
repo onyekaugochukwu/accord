@@ -420,7 +420,7 @@ const settingsPatchSchema = z
   .object({
     attribution: z.enum(['admin', 'bot']).optional(),
     maxQuestionChars: z.number().int().min(100).max(10_000).optional(),
-    rateLimitCount: z.number().int().min(1).max(100).optional(),
+    rateLimitCount: z.number().int().min(0).max(100_000).optional(),
     rateLimitWindowMinutes: z.number().int().min(1).max(1440).optional(),
     dailyTokenBudget: z.number().int().min(0).max(1_000_000_000).optional(),
     dedupeEnabled: z.boolean().optional(),

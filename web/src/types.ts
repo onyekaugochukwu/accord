@@ -136,6 +136,7 @@ export interface ThreadPayload {
 export interface WorkspaceSettings {
   attribution: 'admin' | 'bot';
   maxQuestionChars: number;
+  /** 0 means unlimited. */
   rateLimitCount: number;
   rateLimitWindowMinutes: number;
   dailyTokenBudget: number;

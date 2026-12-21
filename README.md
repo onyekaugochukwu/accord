@@ -283,7 +283,7 @@ Keys are encrypted with AES-256-GCM using `ACCORD_SECRET` (or a generated `data/
 4. Accord checks:
    - Is the AI paused?
    - Is the question under `maxQuestionChars` (default 1,500)?
-   - Is the user under the trigger quota (default 5 per 15 minutes)?
+   - Is the user under the trigger quota (default 5 per 15 minutes; change it or make it unlimited in **Settings → AI rules**)?
    - Is the workspace daily token budget exhausted?
 5. If any check fails, the message **still posts**, the AI is skipped, and the asker gets an ephemeral notice explaining why.
 6. Otherwise Accord retrieves scoped KB chunks (hybrid) and optional web results, drafts an answer with inline citations, and emits the draft **only to reviewers** (admins and moderators who can read the channel). The asker sees “AI drafting…”, then “ready for review”.

@@ -75,7 +75,7 @@ export function checkAiAllowance(
     };
   }
 
-  if (requestsUsed >= settings.rateLimitCount) {
+  if (settings.rateLimitCount > 0 && requestsUsed >= settings.rateLimitCount) {
     return {
       ...base,
       allowed: false,

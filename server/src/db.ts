@@ -625,6 +625,7 @@ export interface ChannelRow {
 export interface WorkspaceSettings {
   attribution: 'admin' | 'bot';
   maxQuestionChars: number;
+  /** AI triggers per user per window. 0 means unlimited. */
   rateLimitCount: number;
   rateLimitWindowMinutes: number;
   dailyTokenBudget: number;

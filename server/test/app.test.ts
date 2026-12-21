@@ -310,6 +310,14 @@ test('questions need no tag to get a draft, and failures are shown to staff', as
   await ok(admin, 'PATCH', '/admin/settings', { draftWithoutTag: true });
 });
 
+test('admins can raise the AI rate limit or remove it', async () => {
+  for (const rateLimitCount of [500, 0, 5]) {
+    const { settings } = await ok(admin, 'PATCH', '/admin/settings', { rateLimitCount });
+    assert.equal(settings.rateLimitCount, rateLimitCount);
+  }
+  assert.equal((await call(admin, 'PATCH', '/admin/settings', { rateLimitCount: -1 })).status, 400);
+});
+
 test('a student sees how far a question has come, and is offered the approved answer next time', async () => {
   const group = (await ok(admin, 'POST', '/admin/groups', { name: 'Hidden cohort' })).group;
   const hidden = (await ok(admin, 'POST', '/channels', { name: 'hidden-questions', isPrivate: true, isQuestions: true, groupIds: [group.id] })).channel.id;

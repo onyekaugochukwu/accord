@@ -324,6 +324,8 @@ function RulesTab({
   const [form, setForm] = useState(settings);
   const [inviteDate, setInviteDate] = useState('');
   const [domains, setDomains] = useState('');
+  // Kept apart from the number so that clearing the field never means "unlimited".
+  const [unlimitedTriggers, setUnlimitedTriggers] = useState(settings.rateLimitCount === 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -337,6 +339,7 @@ function RulesTab({
     setForm(settings);
     setInviteDate(settings.inviteExpiresAt ? toLocalInput(settings.inviteExpiresAt) : '');
     setDomains(settings.allowedEmailDomains.join(', '));
+    setUnlimitedTriggers(settings.rateLimitCount === 0);
   }, [settings]);
 
   function update<K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) {
@@ -352,6 +355,7 @@ function RulesTab({
         method: 'PATCH',
         body: {
           ...form,
+          rateLimitCount: unlimitedTriggers ? 0 : form.rateLimitCount,
           inviteExpiresAt: inviteDate ? new Date(inviteDate).getTime() : null,
           allowedEmailDomains: domains
             .split(',')
@@ -388,22 +392,42 @@ function RulesTab({
             onChange={(event) => update('maxQuestionChars', Number(event.target.value))}
           />
         </label>
-        <label className="field">
-          <span>AI triggers per user</span>
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={form.rateLimitCount}
-            onChange={(event) => update('rateLimitCount', Number(event.target.value))}
-          />
-        </label>
+        <div>
+          <label className="field">
+            <span>AI triggers per user</span>
+            <input
+              type="number"
+              min={1}
+              max={100000}
+              required
+              disabled={unlimitedTriggers}
+              value={unlimitedTriggers ? '' : form.rateLimitCount}
+              placeholder={unlimitedTriggers ? 'Unlimited' : undefined}
+              onChange={(event) => update('rateLimitCount', Number(event.target.value))}
+            />
+          </label>
+          <label className="check-row" style={{ marginTop: 6 }}>
+            <input
+              type="checkbox"
+              checked={unlimitedTriggers}
+              onChange={(event) => {
+                setUnlimitedTriggers(event.target.checked);
+                if (!event.target.checked && form.rateLimitCount < 1) update('rateLimitCount', 5);
+              }}
+            />
+            <span>
+              <strong>Unlimited</strong>
+              <small>No per-user limit. The daily token budget still applies unless it is set to 0.</small>
+            </span>
+          </label>
+        </div>
         <label className="field">
           <span>Rate-limit window (minutes)</span>
           <input
             type="number"
             min={1}
             max={1440}
+            disabled={unlimitedTriggers}
             value={form.rateLimitWindowMinutes}
             onChange={(event) => update('rateLimitWindowMinutes', Number(event.target.value))}
           />
@@ -1403,7 +1427,8 @@ function WorkspaceTab({
               />
             </div>
             <p className="muted small">
-              {usage.tokensToday.toLocaleString()} tokens used of {usage.tokenBudget.toLocaleString()} daily budget.
+              {usage.tokensToday.toLocaleString()} tokens used
+              {usage.tokenBudget > 0 ? ` of ${usage.tokenBudget.toLocaleString()} daily budget` : ' (no daily budget)'}.
             </p>
           </>
         ) : (

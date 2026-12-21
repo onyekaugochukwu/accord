@@ -150,6 +150,10 @@ test('AI allowance enforces character, rate, and budget limits', () => {
   assert.equal(limited.allowed, false);
   assert.equal(limited.reason, 'rate');
   assert.match(limited.notice || '', /quota reached/i);
+  const raised = checkAiAllowance(workspace, { ...settings, rateLimitCount: 3 }, userId, 'a normal question');
+  assert.equal(raised.allowed, true);
+  const unlimited = checkAiAllowance(workspace, { ...settings, rateLimitCount: 0 }, userId, 'a normal question');
+  assert.equal(unlimited.allowed, true);
 
   db.prepare(
     `INSERT INTO ai_usage (id,workspace_id,user_id,draft_id,kind,tokens_in,tokens_out,created_at)

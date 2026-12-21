@@ -272,6 +272,39 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await teacher.keyboard.press('Escape');
   });
 
+  test('an admin raises the AI rate limit, then removes it', async () => {
+    const limit = async () => (await api(teacherCookie, 'GET', '/admin/workspace')).settings.rateLimitCount;
+    const input = () => teacher.evaluateHandle(() =>
+      [...document.querySelectorAll('.field')].find((node) => node.textContent.startsWith('AI triggers per user')).querySelector('input'));
+    const save = async () => {
+      const saved = teacher.waitForResponse((res) => res.url().endsWith('/admin/settings') && res.ok());
+      await press(teacher, 'Save AI rules');
+      await saved;
+    };
+    await teacher.locator('button.side-head-name').click();
+    await press(teacher, 'AI rules', '.settings-nav button');
+    await see(teacher, 'AI triggers per user');
+    await (await input()).click({ count: 3 });
+    await teacher.keyboard.type('500');
+    await save();
+    assert.equal(await limit(), 500);
+
+    await (await input()).click({ count: 3 });
+    await teacher.keyboard.press('Backspace');
+    assert.equal(await (await input()).evaluate((node) => node.validity.valid), false, 'an emptied field cannot be saved');
+
+    await press(teacher, 'Unlimited', '.check-row strong');
+    assert.equal(await (await input()).evaluate((node) => node.disabled), true);
+    await look(teacher, 'laptop-unlimited');
+    await save();
+    assert.equal(await limit(), 0);
+
+    await press(teacher, 'Unlimited', '.check-row strong');
+    await save();
+    assert.equal(await limit(), 5);
+    await teacher.keyboard.press('Escape');
+  });
+
   test('a PDF is read in the browser and becomes searchable', async () => {
     const file = join(dataDir, 'handbook.pdf');
     writeFileSync(file, makePdf('Photosynthesis happens in the chloroplast.'));
