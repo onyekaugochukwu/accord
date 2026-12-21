@@ -73,6 +73,7 @@ export function bootstrapPayload(req: AuthedRequest) {
   }
 
   const settings = baseSettings;
+  const smtp = getSmtpConfig(workspace.id);
   const currentRow = getUserById(user.id);
   // Nothing about the workspace is shown until the email is verified and a temporary password replaced.
   const pending = !user.emailVerified || user.mustChangePassword;
@@ -137,6 +138,7 @@ export function bootstrapPayload(req: AuthedRequest) {
     passwordResetEnabled,
     theme: baseSettings.theme || 'system',
     canBroadcast: canUseBroadcastMentions(user, baseSettings),
+    emailAvailable: Boolean(smtp?.enabled && smtp.host && smtp.fromEmail),
     workspaces: workspaceChoices.map((choice) => ({
       id: choice.workspace_id,
       name: choice.workspace_name,

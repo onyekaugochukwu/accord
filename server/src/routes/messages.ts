@@ -35,6 +35,7 @@ import {
 import { maybeAutoPause, maybeTriggerDraft, serializeDraft, type DraftRow } from '../ai/draft.js';
 import { chatCompleteWithFallback, getProviderConfig, type ChatMessage } from '../ai/providers.js';
 import { recordUsage } from '../limits.js';
+import { coursePassages } from '../passages.js';
 import { HttpError, newId, now } from '../util.js';
 
 export const messageRouter = Router();
@@ -94,6 +95,21 @@ messageRouter.get(
     }
 
     res.json({ parent: parentMessage, replies: hydratedReplies, draft });
+  }),
+);
+
+messageRouter.get(
+  '/channels/:id/passages/:messageId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const channel = channelFor(req as AuthedRequest, param(req, 'id'));
+    const question = getMessageRow(param(req, 'messageId'));
+    if (!question || question.channel_id !== channel.id || question.deleted_at) {
+      throw new HttpError(404, 'Message not found');
+    }
+    const wanted =
+      channel.is_questions && question.question_state === 'open' && workspaceSettings(getWorkspace()!).instantPassages;
+    res.json({ passages: wanted ? await coursePassages(channel, question.body) : [] });
   }),
 );
 

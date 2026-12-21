@@ -649,6 +649,8 @@ export interface WorkspaceSettings {
   theme: 'light' | 'dark' | 'system';
   broadcastMentionPermission: 'admins' | 'moderators' | 'members';
   draftWithoutTag: boolean;
+  /** Show matching course passages to members while their question waits for staff. */
+  instantPassages: boolean;
   /** 0 turns reminders off. */
   reviewReminderHours: number;
 }
@@ -679,6 +681,7 @@ export const defaultSettings: WorkspaceSettings = {
   theme: 'system',
   broadcastMentionPermission: 'admins',
   draftWithoutTag: true,
+  instantPassages: true,
   reviewReminderHours: 4,
 };
 

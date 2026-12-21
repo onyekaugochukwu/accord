@@ -305,6 +305,64 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await teacher.keyboard.press('Escape');
   });
 
+  test('a new student turns on notifications, and sees course passages while waiting', async () => {
+    const smtp = { host: '127.0.0.1', port: 9, secure: false, username: '', fromName: 'School', fromEmail: 'school@example.test' };
+    await api(teacherCookie, 'PUT', '/admin/email', { ...smtp, enabled: true });
+    await api(teacherCookie, 'POST', '/kb/documents', {
+      title: 'Week 4 reader', sourceType: 'text', text: 'Osmosis moves water across a membrane towards the higher concentration of solute.',
+    });
+    const nia = await api('', 'POST', '/register', { name: 'Nia Night', email: 'nia@example.test', password, inviteCode: invite });
+    const page = await open(phone, '/', nia.cookie);
+    // A headless browser has no push service, so stand in for it and for the permission question.
+    const fakePush = () => {
+      let current = null;
+      const subscription = {
+        endpoint: 'https://push.example.test/1', unsubscribe: async () => true,
+        toJSON: () => ({ keys: { p256dh: 'key', auth: 'auth' } }),
+      };
+      let permission = 'default';
+      Object.defineProperty(Notification, 'permission', { get: () => permission });
+      Notification.requestPermission = async () => (permission = 'granted');
+      PushManager.prototype.getSubscription = async () => current;
+      PushManager.prototype.subscribe = async () => (current = subscription);
+    };
+    await page.evaluateOnNewDocument(fakePush);
+    await page.reload();
+    const saved = async () => (await api(nia.cookie, 'GET', '/me/notification-preferences')).preferences;
+    await press(page, 'Email me');
+    await see(page, 'Email is on');
+    assert.deepEqual([(await saved()).emailAnswers, (await saved()).pushAnswers], [true, false]);
+    await press(page, 'Notify me on this device');
+    await see(page, 'On for this device');
+    assert.deepEqual([(await saved()).emailAnswers, (await saved()).pushAnswers], [true, true]);
+    await look(page, 'phone-notifications-on');
+
+    // In the profile, allowing notifications must also choose what to be told about.
+    const off = Object.fromEntries(Object.entries(await saved()).filter(([key]) => key !== 'lastDigestAt').map(([key]) => [key, false]));
+    await api(nia.cookie, 'PUT', '/me/notification-preferences', off);
+    const profile = await open(laptop, '/', nia.cookie);
+    await profile.evaluateOnNewDocument(fakePush);
+    await profile.reload();
+    await press(profile, 'Look around first');
+    await profile.locator('button.side-head-name').click();
+    await press(profile, 'Enable browser notifications');
+    await press(profile, 'Disable browser notifications');
+    assert.deepEqual([(await saved()).emailAnswers, (await saved()).pushAnswers], [false, true]);
+
+    await press(page, 'Ask a question');
+    await page.locator('.chan-title ::-p-text(questions)').wait();
+    await page.locator('.anonymous-toggle input').click();
+    await send(page, 'How does osmosis move water through a membrane?');
+    await page.locator('.course-passages ::-p-text(Not yet reviewed)').wait();
+    await page.waitForFunction(() => {
+      const box = document.querySelector('.course-passages').getBoundingClientRect();
+      return box.bottom <= document.querySelector('.composer-zone').getBoundingClientRect().top + 1;
+    });
+    assert.match(await page.$eval('.course-passages blockquote', (node) => node.textContent), /higher concentration/);
+    await look(page, 'phone-passages');
+    await api(teacherCookie, 'PUT', '/admin/email', { ...smtp, enabled: false });
+  });
+
   test('a PDF is read in the browser and becomes searchable', async () => {
     const file = join(dataDir, 'handbook.pdf');
     writeFileSync(file, makePdf('Photosynthesis happens in the chloroplast.'));

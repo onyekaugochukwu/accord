@@ -18,6 +18,7 @@ import type {
   OffsiteStatus,
 } from '../types';
 import { api, errorMessage } from '../lib/api';
+import { anyTopicOn, currentPushState, subscribeToPush, turnOnTopics, type PushState } from '../lib/notify';
 import { presetsFor } from '../lib/providerPresets';
 import { Avatar } from './Avatar';
 import { fmtRelative, fmtTime } from '../lib/format';
@@ -611,6 +612,21 @@ function RulesTab({
           <small>
             When off, the AI only drafts if the question tags an admin. Posts by admins and moderators always need a
             tag. Nothing is published without approval either way, but more drafts use more tokens.
+          </small>
+        </span>
+      </label>
+
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={form.instantPassages}
+          onChange={(event) => update('instantPassages', event.target.checked)}
+        />
+        <span>
+          <strong>Show matching course passages right away</strong>
+          <small>
+            While a question waits for staff, members see up to three matching passages from the knowledge base, marked
+            “Not yet reviewed”. This uses no AI tokens. Tag a source “staff-only”, such as an answer key, to keep it out.
           </small>
         </span>
       </label>
@@ -1802,6 +1818,11 @@ function SessionsSection({ onNotice }: { onNotice: (text: string, kind?: 'info' 
   );
 }
 
+/** Email choices that may not be saved yet. */
+function emailChoices(prefs: NotificationPreferences): Partial<NotificationPreferences> {
+  return Object.fromEntries(Object.entries(prefs).filter(([key]) => key.startsWith('email')));
+}
+
 function NotificationsSection({
   me,
   onNotice,
@@ -1810,7 +1831,7 @@ function NotificationsSection({
   onNotice: (text: string, kind?: 'info' | 'warn' | 'success') => void;
 }) {
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
-  const [pushState, setPushState] = useState<'unknown' | 'off' | 'on' | 'denied' | 'unsupported'>('unknown');
+  const [pushState, setPushState] = useState<'unknown' | PushState>('unknown');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -1821,18 +1842,7 @@ function NotificationsSection({
       .then((result) => setPrefs(result.preferences))
       .catch((err) => setError(errorMessage(err)));
 
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-      setPushState('unsupported');
-      return;
-    }
-    if (Notification.permission === 'denied') {
-      setPushState('denied');
-      return;
-    }
-    navigator.serviceWorker.ready
-      .then((registration) => registration.pushManager.getSubscription())
-      .then((subscription) => setPushState(subscription ? 'on' : 'off'))
-      .catch(() => setPushState('unsupported'));
+    void currentPushState().then(setPushState);
   }, []);
 
   function update<K extends keyof NotificationPreferences>(key: K, value: boolean) {
@@ -1853,43 +1863,17 @@ function NotificationsSection({
     }
   }
 
-  function keyToBytes(key: string): Uint8Array {
-    const padded = (key + '='.repeat((4 - (key.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
-    const raw = atob(padded);
-    const bytes = new Uint8Array(raw.length);
-    for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
-    return bytes;
-  }
-
   async function enablePush() {
     setError('');
     try {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        setPushState('unsupported');
-        return;
+      const state = await subscribeToPush();
+      setPushState(state);
+      if (state !== 'on') return;
+      // Registering the browser does nothing while every push choice is off.
+      if (prefs && !anyTopicOn(prefs, 'push')) {
+        const saved = await turnOnTopics('push', me);
+        setPrefs((current) => (current ? { ...saved, ...emailChoices(current) } : saved));
       }
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
-        setPushState(permission === 'denied' ? 'denied' : 'off');
-        return;
-      }
-      const { publicKey } = await api<{ publicKey: string }>('/push/public-key');
-      const registration = await navigator.serviceWorker.ready;
-      let subscription = await registration.pushManager.getSubscription();
-      if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: keyToBytes(publicKey) as BufferSource,
-        });
-      }
-      const json = subscription.toJSON();
-      await api('/push/subscribe', {
-        body: {
-          endpoint: subscription.endpoint,
-          keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
-        },
-      });
-      setPushState('on');
       onNotice('Browser notifications enabled.', 'success');
     } catch (err) {
       setError(errorMessage(err));

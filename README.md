@@ -158,7 +158,7 @@ In-app notifications are always recorded. External delivery is opt-in under **Pr
 - **Browser push** via the PWA service worker. The server generates VAPID keys on first use and stores them in `data/vapid.json`; subscriptions are stored per user/device. Push requires HTTPS (or localhost) and browser permission. Stale subscriptions are removed automatically.
 - **Daily review digest** for admins/moderators: pending drafts and open questions, sent at most once per 24 hours. A “Send digest now” action is available in Profile.
 
-`APP_ORIGIN` should be set in production so email/push links point at the public URL. Notification preferences default to off; in-app delivery is unaffected. Back up `data/vapid.json` alongside the database, or existing push subscriptions will stop working after a key change.
+`APP_ORIGIN` should be set in production so email/push links point at the public URL. Notification preferences default to off, so new members are asked to turn on email and push when they first sign in. In-app delivery is unaffected. Back up `data/vapid.json` alongside the database, or existing push subscriptions will stop working after a key change.
 
 ### Installing as an app (PWA)
 
@@ -298,6 +298,8 @@ Keys are encrypted with AES-256-GCM using `ACCORD_SECRET` (or a generated `data/
    - `Post as Accord AI, tagged “Approved by <admin>”`
 
 While a member types in a question channel, approved answers to similar questions are suggested above the message box. This compares words, so it is instant and uses no AI tokens. It only offers answers from channels the member can read and, in a channel with KB tags, answers with a matching tag.
+
+While a question waits for staff, matching passages from the knowledge base appear under it right away, marked **Not yet reviewed**. The asker sees them in the channel; anyone who can read the channel sees them in the thread. They are found by keywords, not AI, so they also appear when the AI is paused or over its limits, but a question worded very differently from the material may find none. They follow the channel's KB tags. Saved answers are left out, since they can come from private channels. Tag a source `staff-only` (an answer key, for example) to use it for drafts without showing it to members, or turn passages off under **Settings → AI rules**.
 
 Open questions show members how far they have come: preparing an answer, waiting for staff to check, or waiting for staff to answer. The draft itself stays hidden.
 

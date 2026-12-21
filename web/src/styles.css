@@ -1275,3 +1275,16 @@ html[data-theme="dark"] .composer-broadcast-warning.denied { background: #3a1d1d
 .similar-answers details { padding: 5px 0; }
 .similar-answers summary { cursor: pointer; }
 .similar-answers .msg-text { margin: 6px 0; }
+
+/* ---------------- course passages, notification prompt ---------------- */
+.course-passages { margin-top: 8px; max-width: 560px; border: 1px solid var(--border); border-inline-start: 3px solid #d9a514; border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+.course-passages-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.not-reviewed { padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 700; background: #fff8e6; color: #7a5300; border: 1px solid #f1dfae; }
+.course-passages details { padding-top: 7px; }
+.course-passages summary { cursor: pointer; font-weight: 700; overflow-wrap: anywhere; }
+.course-passages blockquote { margin: 5px 0; max-height: 200px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.notify-prompt { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; line-height: 1.45; }
+.notify-prompt strong { display: flex; align-items: center; gap: 7px; }
+.notify-prompt p { margin: 4px 0 10px; }
+.notify-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.notify-on { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 8px; font-weight: 700; color: var(--green); }

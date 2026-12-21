@@ -125,6 +125,7 @@ export function ThreadPanel({
                 online={online}
                 showThreadSummary={false}
                 hideThreadButton
+                showPassages
                 onReact={onReact}
                 onEditMessage={onEditMessage}
                 onDeleteMessage={onDeleteMessage}

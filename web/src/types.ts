@@ -160,6 +160,7 @@ export interface WorkspaceSettings {
   theme?: 'light' | 'dark' | 'system';
   broadcastMentionPermission: 'admins' | 'moderators' | 'members';
   draftWithoutTag: boolean;
+  instantPassages: boolean;
   reviewReminderHours: number;
 }
 
@@ -197,6 +198,7 @@ export interface Bootstrap {
   locale?: string;
   theme?: string;
   canBroadcast?: boolean;
+  emailAvailable?: boolean;
   workspaces?: WorkspaceChoice[];
 }
 

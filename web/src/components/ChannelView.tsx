@@ -16,6 +16,8 @@ interface Props {
   users: User[];
   me: User;
   messages: Message[];
+  /** Questions asked without a name since the page loaded: the server no longer says whose they are. */
+  askedAnonymously: Set<string>;
   online: Set<string>;
   loading: boolean;
   hasMore: boolean;
@@ -53,6 +55,7 @@ export function ChannelView({
   users,
   me,
   messages,
+  askedAnonymously,
   online,
   loading,
   hasMore,
@@ -356,6 +359,7 @@ export function ChannelView({
                 onDeleteMessage={onDeleteMessage}
                 onResolveMessage={onResolveMessage}
                 isAnnouncementChannel={channel.isAnnouncements}
+                showPassages={!me.canReview && (message.userId === me.id || askedAnonymously.has(message.id))}
                 onNotice={onNotice}
               />
             </div>

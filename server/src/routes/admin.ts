@@ -432,6 +432,7 @@ const settingsPatchSchema = z
     theme: z.enum(['light', 'dark', 'system']).optional(),
     broadcastMentionPermission: z.enum(['admins', 'moderators', 'members']).optional(),
     draftWithoutTag: z.boolean().optional(),
+    instantPassages: z.boolean().optional(),
     reviewReminderHours: z.number().int().min(0).max(168).optional(),
     systemPromptExtra: z.string().max(2000).optional(),
     inviteExpiresAt: z.number().int().nullable().optional(),

@@ -6,6 +6,7 @@ import { openLocalFile } from '../lib/opfs';
 import { citationHref } from '../lib/files';
 import { fmtClock } from '../lib/text';
 import { Avatar } from './Avatar';
+import { CoursePassages } from './CoursePassages';
 import { Icon } from './Icon';
 import { useI18n } from '../i18n';
 import { InlineMessageEditor } from './InlineMessageEditor';
@@ -25,6 +26,8 @@ interface Props {
   onDeleteMessage?: (messageId: string) => Promise<void>;
   onResolveMessage?: (messageId: string, resolved: boolean) => Promise<void>;
   isAnnouncementChannel?: boolean;
+  /** Show matching course material while this question is open. */
+  showPassages?: boolean;
   onNotice: (text: string, kind?: 'info' | 'warn' | 'success') => void;
 }
 
@@ -45,6 +48,7 @@ export function MessageItem({
   onDeleteMessage,
   onResolveMessage,
   isAnnouncementChannel = false,
+  showPassages = false,
   onNotice,
 }: Props) {
   const { t } = useI18n();
@@ -239,6 +243,8 @@ export function MessageItem({
                 : t('message.resolved')}
           </div>
         ) : null}
+
+        {showPassages && message.questionState === 'open' ? <CoursePassages message={message} /> : null}
 
         {message.kind === 'ai_answer' && feedback ? (
           <div className="answer-feedback">

@@ -58,6 +58,7 @@ const DEFAULT_SETTINGS: WorkspaceSettings = {
   theme: 'system',
   broadcastMentionPermission: 'admins',
   draftWithoutTag: true,
+  instantPassages: true,
   reviewReminderHours: 4,
 };
 
@@ -154,6 +155,7 @@ export function Workspace({
   const [threadId, setThreadId] = useState<string | null>(initial.thread);
 
   const [messages, setMessages] = useState<Message[]>([]);
+  const [askedAnonymously, setAskedAnonymously] = useState<Set<string>>(new Set());
   const [hasMore, setHasMore] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [thread, setThread] = useState<ThreadPayload | null>(null);
@@ -844,6 +846,7 @@ export function Workspace({
         attachments: attachments.map(({ fileId }) => ({ fileId })),
       },
     });
+    if (anonymous) setAskedAnonymously((current) => new Set(current).add(result.message.id));
     setMessages((current) => dedupeAppend(current, result.message));
     markRead(activeChannel.id);
   }
@@ -1096,6 +1099,7 @@ export function Workspace({
           users={users}
           me={meState}
           messages={messages}
+          askedAnonymously={askedAnonymously}
           online={online}
           loading={loadingMessages}
           hasMore={hasMore}
@@ -1309,6 +1313,8 @@ export function Workspace({
 
       {modal?.type === 'welcome' ? (
         <WelcomeModal
+          me={meState}
+          emailAvailable={Boolean(boot.emailAvailable)}
           workspaceName={workspace.name}
           questionChannel={questionChannel?.name ?? null}
           onAsk={() => {

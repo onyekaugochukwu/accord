@@ -1,6 +1,8 @@
 import { useI18n } from '../i18n';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { NotificationPrompt } from './NotificationPrompt';
+import type { User } from '../types';
 
 const NEW_FOR_MS = 14 * 24 * 60 * 60_000;
 const key = (userId: string) => `accord.welcomed.${userId}`;
@@ -23,11 +25,15 @@ export function markWelcomed(userId: string): void {
 }
 
 export function WelcomeModal({
+  me,
+  emailAvailable,
   workspaceName,
   questionChannel,
   onAsk,
   onClose,
 }: {
+  me: User;
+  emailAvailable: boolean;
   workspaceName: string;
   questionChannel: string | null;
   onAsk: () => void;
@@ -42,7 +48,6 @@ export function WelcomeModal({
         ]
       : []),
     { icon: 'book', text: t('welcome.library') },
-    { icon: 'bell', text: t('welcome.notifications') },
   ];
   return (
     <Modal
@@ -70,6 +75,7 @@ export function WelcomeModal({
           </li>
         ))}
       </ul>
+      <NotificationPrompt me={me} emailAvailable={emailAvailable} />
     </Modal>
   );
 }

@@ -93,6 +93,19 @@ export function ftsTerms(question: string): string[] {
   return out;
 }
 
+// Words people use to ask, which say nothing about the subject.
+const ASKING_WORDS = new Set([
+  'is', 'in', 'to', 'do', 'my', 'me', 'it', 'we', 'be', 'an', 'as', 'at', 'by', 'if', 'of', 'on', 'or', 'so', 'up',
+  'us', 'no', 'am', 'go', 'hi', 'im', 'hello', 'hey', 'please', 'thanks', 'thank', 'help', 'question', 'questions',
+  'anyone', 'someone', 'everyone', 'know', 'tell', 'explain', 'understand', 'understanding', 'confused', 'stuck',
+  'struggling', 'need', 'want', 'trying', 'really', 'why', 'like', 'mean', 'means', 'work', 'works', 'exactly',
+]);
+
+/** The words of a question that say what it is about. */
+export function subjectTerms(question: string): string[] {
+  return ftsTerms(question).filter((term) => !ASKING_WORDS.has(term));
+}
+
 export function ftsQuery(question: string): string | null {
   const terms = ftsTerms(question);
   if (!terms.length) return null;
@@ -105,6 +118,8 @@ export interface SearchOptions {
   scopes?: string[];
   queryEmbedding?: Float32Array | null;
   topK?: number;
+  /** Keep only chunks that contain most of what the question is about. Uses keywords alone. */
+  relevantOnly?: boolean;
 }
 
 export function formatTimestamp(seconds?: number): string {

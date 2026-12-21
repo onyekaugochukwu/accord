@@ -357,6 +357,61 @@ test('a student sees how far a question has come, and is offered the approved an
   assert.equal(exported.user_id, null);
 });
 
+test('a waiting question shows matching course passages, and nothing meant only for staff', async () => {
+  const { cookie } = await signUp('Pia Thirteen', 'pia@example.test');
+  const add = (title: string, text: string, tags: string[] = []) => ok(admin, 'POST', '/kb/documents', { title, text, tags, sourceType: 'text' });
+  await add('Biology notes', 'Photosynthesis happens in the chloroplast, where light energy becomes sugar.');
+  await add('Biology answer key', 'Photosynthesis happens in the chloroplast: full marks, exam answer 4b.', ['Staff only']);
+  await add('Module 2 guide', 'The essay deadline for module 2 is 14 March.');
+  await add('Module 3 guide', 'The essay deadline for module 3 is 2 May.');
+  await add('History', 'The history exam covers the French Revolution.', ['cohort-h']);
+
+  const ask = async (body: string, channel = questions, extra = {}) =>
+    (await ok(cookie, 'POST', `/channels/${channel}/messages`, { body, ...extra })).message.id as string;
+  const passages = async (id: string, who = cookie, channel = questions) =>
+    (await ok(who, 'GET', `/channels/${channel}/passages/${id}`)).passages as { title: string; text: string }[];
+  const titles = async (body: string, channel = questions) => (await passages(await ask(body, channel), cookie, channel)).map((p) => p.title);
+
+  // No AI is needed, so passages also appear when it is paused.
+  await ok(admin, 'PATCH', '/admin/settings', { aiPaused: true });
+  const id = await ask("Hi, I'm struggling to understand how photosynthesis works in the chloroplast, can anyone help?", questions, { anonymous: true });
+  const found = await passages(id);
+  assert.deepEqual(found.map((p) => p.title), ['Biology notes']);
+  assert.match(found[0]!.text, /light energy becomes sugar/);
+
+  assert.deepEqual(await titles('When is the essay deadline for module 3?'), ['Module 3 guide']);
+  assert.deepEqual(await titles('When is the chemistry exam?'), [], 'one shared word is not a match');
+  assert.deepEqual(await titles('Can anyone help me please?'), []);
+
+  const cohort = (await ok(admin, 'POST', '/channels', { name: 'cohort-h-questions', isQuestions: true, kbScopes: ['cohort-h'] })).channel.id;
+  assert.deepEqual(await titles('What does the history exam cover?', cohort), ['History']);
+  assert.deepEqual(await titles('How does photosynthesis work in the chloroplast?', cohort), [], 'another cohort’s material');
+
+  const locked = await privateChannel('locked');
+  const secret = (await ok(admin, 'POST', `/channels/${locked}/messages`, { body: 'photosynthesis chloroplast' })).message.id;
+  assert.equal((await call(cookie, 'GET', `/channels/${locked}/passages/${secret}`)).status, 403);
+  assert.equal((await call(cookie, 'GET', `/channels/${questions}/passages/${secret}`)).status, 404);
+
+  await ok(admin, 'PATCH', '/admin/settings', { instantPassages: false });
+  assert.deepEqual(await passages(id), [], 'an admin can turn this off');
+  await ok(admin, 'PATCH', '/admin/settings', { instantPassages: true, aiPaused: false });
+  await ok(admin, 'POST', `/channels/${questions}/messages`, { body: 'In the chloroplast.', threadParentId: id });
+  assert.deepEqual(await passages(id), [], 'an answered question needs none');
+});
+
+test('an approved answer saved to the knowledge base is not shown as a passage', async () => {
+  const { cookie } = await signUp('Quin Fourteen', 'quin@example.test');
+  const ask = async (who: string, body: string) => (await ok(who, 'POST', `/channels/${questions}/messages`, { body })).message.id as string;
+  const first = await ask(cookie, 'Where is the zoology fieldtrip bus?');
+  const draft = await until(async () =>
+    ((await ok(admin, 'GET', '/admin/drafts?status=active')).drafts as any[]).find((d) => d.questionMessageId === first && d.status === 'ready'));
+  await ok(admin, 'POST', `/admin/drafts/${draft.id}/claim`);
+  await ok(admin, 'POST', `/admin/drafts/${draft.id}/approve`, { text: 'The zoology fieldtrip bus is behind the gym.', addToKb: true });
+  await until(async () => ((await ok(admin, 'GET', '/kb/documents')).documents as any[]).some((d) => d.sourceType === 'approved_answer'));
+  const second = await ask(cookie, 'Which zoology fieldtrip bus do I take?');
+  assert.deepEqual((await ok(cookie, 'GET', `/channels/${questions}/passages/${second}`)).passages, []);
+});
+
 test('welcome emails carry a working link and no password', async () => {
   await ok(admin, 'PUT', '/admin/email', {
     host: '127.0.0.1', port: (mailServer.address() as AddressInfo).port, secure: false, username: '',

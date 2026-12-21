@@ -1,7 +1,7 @@
 // Runs inside the search thread with its own read-only connection. It must not import db.js, which
 // would open a second writable connection and run the schema setup again.
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import { ftsQuery, type ChunkMeta, type RetrievalChunk, type SearchOptions } from './search-text.js';
+import { ftsQuery, subjectTerms, type ChunkMeta, type RetrievalChunk, type SearchOptions } from './search-text.js';
 import { safeJson } from './util.js';
 import { VectorIndex } from './vector-index.js';
 
@@ -78,6 +78,27 @@ export class SearchEngine {
     }
   }
 
+  /**
+   * Of these chunks, the ones that contain at least half of the question's subject. Rare words count
+   * for more, and a word found nowhere counts most: "chemistry exam" must not match "history exam".
+   */
+  private aboutTheSubject(question: string, chunkIds: number[]): Set<number> {
+    const { total } = this.db.prepare('SELECT COUNT(*) AS total FROM kb_chunks').get() as { total: number };
+    const uses = this.db.prepare('SELECT rowid AS id FROM kb_chunks_fts WHERE kb_chunks_fts MATCH ?');
+    const covered = new Map(chunkIds.map((id) => [id, 0]));
+    let whole = 0;
+    for (const term of subjectTerms(question)) {
+      const rows = uses.all(`"${term}"`) as { id: number }[];
+      const weight = Math.log(1 + total / Math.max(rows.length, 0.5));
+      whole += weight;
+      for (const { id } of rows) {
+        const sum = covered.get(id);
+        if (sum !== undefined) covered.set(id, sum + weight);
+      }
+    }
+    return new Set(whole ? chunkIds.filter((id) => covered.get(id)! >= whole / 2) : []);
+  }
+
   private documentsInScope(workspaceId: string, scopes: string[]): Set<string> {
     const rows = this.documents.all(workspaceId) as { id: string; tags: string }[];
     return new Set(rows.filter((row) => scopesMatch(safeJson<string[]>(row.tags, []), scopes)).map((row) => row.id));
@@ -103,7 +124,12 @@ export class SearchEngine {
       }
     }
 
-    if (queryEmbedding && queryEmbedding.length > 0) {
+    if (options.relevantOnly) {
+      const relevant = this.aboutTheSubject(question, [...keywordScores.keys()]);
+      for (const id of keywordScores.keys()) if (!relevant.has(id)) keywordScores.delete(id);
+    }
+
+    if (queryEmbedding && queryEmbedding.length > 0 && !options.relevantOnly) {
       this.vectors.nearest({
         workspaceId,
         query: queryEmbedding,
