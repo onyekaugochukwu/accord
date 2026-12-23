@@ -33,6 +33,8 @@ import { AnswerLibraryModal } from './AnswerLibraryModal';
 import { NotificationsModal } from './NotificationsModal';
 import { PinsModal } from './PinsModal';
 import { MembersModal } from './MembersModal';
+import { InstallCard, InstallGuide } from './InstallPrompt';
+import { shouldShowCard, useInstall } from '../lib/install';
 import { ScheduleAnnouncementModal } from './ScheduleAnnouncementModal';
 import { EventsModal } from './EventsModal';
 import { forgetUnsent, readUnsent, saveUnsent } from '../lib/drafts';
@@ -70,10 +72,6 @@ const DEFAULT_SETTINGS: WorkspaceSettings = {
   reviewReminderHours: 4,
 };
 
-interface InstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
 
 type ModalState =
   | null
@@ -92,7 +90,8 @@ type ModalState =
   | { type: 'channel-settings' }
   | { type: 'channel-options' }
   | { type: 'browse' }
-  | { type: 'welcome' };
+  | { type: 'welcome' }
+  | { type: 'install' };
 
 /** Where to land without a link to somewhere else. */
 function homeChannel(channels: Channel[]): string | null {
@@ -180,7 +179,8 @@ export function Workspace({
   const [triageCount, setTriageCount] = useState(0);
   const [modal, setModal] = useState<ModalState>(() => (!isAdmin && shouldWelcome(me) ? { type: 'welcome' } : null));
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const install = useInstall();
+  const [installCard, setInstallCard] = useState(false);
   const [notifications, setNotifications] = useState<import('../types').AppNotification[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const { t } = useI18n();
@@ -419,19 +419,18 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // The install guide can be opened from anywhere (notification settings, the welcome screen).
   useEffect(() => {
-    const onPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as InstallPromptEvent);
-    };
-    const onInstalled = () => setInstallPrompt(null);
-    window.addEventListener('beforeinstallprompt', onPrompt);
-    window.addEventListener('appinstalled', onInstalled);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt);
-      window.removeEventListener('appinstalled', onInstalled);
-    };
+    const open = () => { setInstallCard(false); setModal({ type: 'install' }); };
+    window.addEventListener('accord:install-guide', open);
+    return () => window.removeEventListener('accord:install-guide', open);
   }, []);
+  // On phones, offer the install once, a little after sign-in, when nothing else is open.
+  useEffect(() => {
+    if (modal || !shouldShowCard(install.way)) return;
+    const timer = setTimeout(() => setInstallCard(true), 8000);
+    return () => clearTimeout(timer);
+  }, [modal, install.way]);
 
   const refreshProviders = useCallback(async () => {
     if (!isAdmin) return;
@@ -1137,16 +1136,6 @@ export function Workspace({
     onSignedOut();
   }
 
-  async function installApp() {
-    if (!installPrompt) return;
-    try {
-      await installPrompt.prompt();
-      await installPrompt.userChoice;
-    } catch {
-      // Browser may reject the prompt; the install icon in the address bar remains available.
-    }
-    setInstallPrompt(null);
-  }
 
   async function openSettings(tab?: SettingsTab) {
     if (isAdmin) await refreshProviders();
@@ -1200,8 +1189,8 @@ export function Workspace({
         onOpenKb={() => setModal({ type: 'kb' })}
         onOpenTriage={() => setModal({ type: 'triage' })}
         onLogout={() => void logout()}
-        canInstall={Boolean(installPrompt)}
-        onInstall={() => void installApp()}
+        canInstall={install.way !== 'installed'}
+        onInstall={() => setModal({ type: 'install' })}
         unreadNotifications={unreadNotifications}
         onOpenNotifications={() => setModal({ type: 'notifications' })}
         onOpenAnswers={() => setModal({ type: 'answers' })}
@@ -1476,6 +1465,10 @@ export function Workspace({
         />
       ) : null}
 
+      {modal?.type === 'install' ? <InstallGuide way={install.way} iosBrowser={install.iosBrowser} onClose={() => setModal(null)} /> : null}
+      {installCard && !modal && shouldShowCard(install.way) ? (
+        <InstallCard way={install.way} iosBrowser={install.iosBrowser} onClose={() => setInstallCard(false)} />
+      ) : null}
       {modal?.type === 'welcome' ? (
         <WelcomeModal
           me={meState}
