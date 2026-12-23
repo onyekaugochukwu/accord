@@ -19,6 +19,8 @@
     "otplib": "^12.0.1",
     "socket.io": "^4.8.1",
     "web-push": "^3.6.7",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33",
     "zod": "^4.6.7"
   },
   "devDependencies": {

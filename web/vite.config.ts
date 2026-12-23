@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   plugins: [
@@ -27,7 +28,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,mjs}'],
-        globIgnores: ['**/ort/**', '**/*.wasm'],
+        // The PairPal editor (Monaco, ~4 MB) is cached the first time someone opens PairPal instead.
+        globIgnores: ['**/ort/**', '**/*.wasm', '**/PairEditor-*', '**/editor.worker-*', '**/codicon-*'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/, /^\/socket\.io/],
         importScripts: ['push-sw.js'],
@@ -35,6 +37,11 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/(PairEditor-|editor\.worker-|codicon-)/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'accord-pairpal', expiration: { maxEntries: 12, maxAgeSeconds: 60 * 24 * 60 * 60 } },
+          },
           {
             urlPattern: /\/ort\/.*|\.wasm$/,
             handler: 'CacheFirst',
@@ -48,6 +55,15 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
   ],
+  resolve: {
+    alias: [
+      // y-monaco imports Monaco by a path Monaco's package exports no longer map; point it at the same module.
+      {
+        find: /^monaco-editor\/esm\/vs\/editor\/editor\.api(\.js)?$/,
+        replacement: fileURLToPath(new URL('../node_modules/monaco-editor/esm/vs/editor/editor.api.js', import.meta.url)),
+      },
+    ],
+  },
   server: {
     port: 5173,
     proxy: {

@@ -108,6 +108,18 @@ Accord gives each person a login for the relay that lasts 12 hours, made from `T
 
 Everyone connects to everyone (a "mesh"), which suits 2 to 4 people. The server side keeps the transport behind a few socket events (`huddle:join`, `huddle:signal`, `huddle:media`, `huddle:leave`), so a media server (SFU) can replace the mesh later without changing the app.
 
+### PairPal: coding together
+
+Any channel or DM can open **PairPal**, a shared code editor for Python, R or SQL, for up to 6 people (`PAIR_MAX_PEOPLE`, at most 20). Tap the `<>` button in the channel header. Everyone types in the same editor and sees everyone else's cursor with their name. Anyone can press **Run** (or Ctrl+Enter), and everyone sees the output: printed text, tables, plots, errors with the plain-English hints, and questions from `input()` or `readline()`, which anyone can answer.
+
+The code runs in the browser of the person who started the session (the **host**), not on the server. The host's browser opens [pycode](https://github.com/onyekaugochukwu/pycode) (Python), [arr](https://github.com/onyekaugochukwu/arr) (R) or [dbify](https://github.com/onyekaugochukwu/dbify) (SQL, on SQLite, DuckDB or PostgreSQL with the Naija Mart sample tables) in a hidden frame. So the same packages, engines and hints are available as in those apps. The host can pass the role to someone else; if the host leaves, it moves to whoever has been there longest. The host can also add a data file (a CSV, say) for the code to read; in SQL it becomes a table. **Share screen** starts or joins the channel's huddle and shares the screen there. **Post** puts the code in the chat as a code block. The chat notes when a session starts and ends. The code is kept for 6 hours afterwards, so starting again picks it up.
+
+Settings:
+- `PAIR_PYTHON_URL`, `PAIR_R_URL` and `PAIR_SQL_URL` are where the runners are loaded from. They default to the public GitHub Pages copies of pycode, arr and dbify. Point them at your own copies to host them yourself, or set one to empty to turn that language off. Accord adds their addresses to its content security policy.
+- Monaco, the editor, is about 1 MB to download (compressed). It loads only when someone opens PairPal, then stays cached.
+
+In the embedded frame, pycode and arr can't stop running code cleanly (browsers keep "cross-origin isolation" from frames inside other sites), so **Stop** restarts the language instead and the variables are lost. R's `readline()` doesn't work in the frame; Python's `input()` does in Chrome and Edge.
+
 ## Quick start
 
 ### Docker (recommended for a VPS/home server)

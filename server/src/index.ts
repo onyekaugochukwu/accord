@@ -53,7 +53,8 @@ app.use((req, res, next) => {
         "media-src 'self' blob:",
         "font-src 'self' data:",
         "connect-src 'self' https: http:",
-        "frame-src 'self'",
+        // PairPal runs code in hidden frames of pycode, arr and dbify (see PAIR_*_URL).
+        `frame-src 'self' ${[...new Set(Object.values(env.pair.runners).filter(Boolean).map((u) => new URL(u).origin))].join(' ')}`.trim(),
         "object-src 'none'",
         "base-uri 'self'",
       ].join('; '),

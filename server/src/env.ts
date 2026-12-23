@@ -63,4 +63,29 @@ export const env = {
     relayOnly: ['1', 'true', 'yes'].includes((process.env.HUDDLE_RELAY_ONLY || '').toLowerCase()),
     stunUrls: (process.env.STUN_URLS ?? 'stun:stun.l.google.com:19302').split(',').map((url) => url.trim()).filter(Boolean),
   },
+  pair: {
+    /** Most people in one PairPal session (one shared editor). */
+    maxPeople: wholeNumber('PAIR_MAX_PEOPLE', 6, 2, 20),
+    /**
+     * Where the host's browser runs code: pycode (Python), arr (R) and dbify (SQL), opened in
+     * runner mode. Point these at your own copies to host them yourself; empty turns a language off.
+     */
+    runners: {
+      python: runnerUrl('PAIR_PYTHON_URL', 'https://onyekaugochukwu.github.io/pycode/'),
+      r: runnerUrl('PAIR_R_URL', 'https://onyekaugochukwu.github.io/arr/'),
+      sql: runnerUrl('PAIR_SQL_URL', 'https://onyekaugochukwu.github.io/dbify/'),
+    },
+  },
 };
+
+function runnerUrl(name: string, fallback: string): string {
+  const raw = (process.env[name] ?? fallback).trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) throw new Error();
+    return url.href.endsWith('/') ? url.href : `${url.href}/`;
+  } catch {
+    throw new Error(`${name} must be an https:// address (or http://localhost for testing).`);
+  }
+}
