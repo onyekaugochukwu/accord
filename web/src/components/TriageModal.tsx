@@ -137,7 +137,7 @@ export function TriageModal({
               <div className="triage-main">
                 <div className="triage-title">
                   <span className={`status-dot status-${draft.status}`} />
-                  #{draft.channelName} · {draft.requestedBy.name ?? 'member'}
+                  {draft.tutorChat ? t('tutor.privateChat') : `#${draft.channelName}`} · {draft.requestedBy.name ?? 'member'}
                   <span className="muted"> · {fmtRelative(draft.createdAt)}</span>
                 </div>
                 <div className="triage-question">{draft.questionText.slice(0, 220)}</div>

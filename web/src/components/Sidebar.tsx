@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Channel, User, WorkspaceChoice, WorkspaceInfo } from '../types';
+import type { Channel, TutorChatSummary, TutorStatus, User, WorkspaceChoice, WorkspaceInfo } from '../types';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { useI18n } from '../i18n';
@@ -40,6 +40,10 @@ interface Props {
   showStudy: boolean;
   studying: boolean;
   onOpenStudy: () => void;
+  tutor: TutorStatus | null;
+  onOpenTutor: () => void;
+  tutorChats: TutorChatSummary[];
+  onOpenTutorChat: (id: string) => void;
 }
 
 export function Sidebar({
@@ -78,6 +82,10 @@ export function Sidebar({
   showStudy,
   studying,
   onOpenStudy,
+  tutor,
+  onOpenTutor,
+  tutorChats,
+  onOpenTutorChat,
 }: Props) {
   const { t } = useI18n();
   const [filter, setFilter] = useState('');
@@ -94,7 +102,10 @@ export function Sidebar({
   const channelChannels = filtered.filter((channel) => channel.type === 'channel');
   const starredChannels = channelChannels.filter((channel) => channel.starred);
   const publicChannels = channelChannels.filter((channel) => !channel.starred);
-  const dms = filtered.filter((channel) => channel.type === 'dm');
+  const dms = filtered.filter((channel) => channel.type === 'dm' && !channel.isTutor);
+  const myTutorChat = channels.find((channel) => channel.isTutor && channel.createdBy === me.id) ?? null;
+  const [allTutorChats, setAllTutorChats] = useState(false);
+  const shownTutorChats = allTutorChats ? tutorChats : tutorChats.slice(0, 6);
 
   const dmPresence = (channel: Channel): 'online' | 'offline' => {
     const other = channel.memberIds.find((id) => id !== me.id);
@@ -189,6 +200,18 @@ export function Sidebar({
           {showStudy ? (
             <button className={`snav side-study ${studying ? 'active' : ''}`} onClick={onOpenStudy} aria-current={studying ? 'page' : undefined}>
               <Icon name="clock" size={17} /> {t('nav.study')}
+            </button>
+          ) : null}
+          {tutor?.enabled ? (
+            <button
+              className={`snav side-tutor ${myTutorChat && myTutorChat.id === activeChannelId ? 'active' : ''}`}
+              onClick={onOpenTutor}
+              title={t('tutor.open', { name: tutor.name })}
+            >
+              <Avatar name={tutor.name} avatar={tutor.avatar} size={18} />
+              <span className="label">{tutor.name}</span>
+              <span className="side-tag">{t('tutor.tag')}</span>
+              {myTutorChat?.unread && myTutorChat.id !== activeChannelId ? <span className="badge">{myTutorChat.unread}</span> : null}
             </button>
           ) : null}
           <button className="snav" onClick={onOpenNotifications}>
@@ -297,6 +320,31 @@ export function Sidebar({
             ))}
             {!dms.length ? <div className="side-empty">{t('nav.noConversations')}</div> : null}
           </div>
+
+          {canReview && tutorChats.length ? (
+            <div className="sgroup">
+              <div className="sgroup-head">
+                <Icon name="chevron" size={14} /> {t('tutor.chats')}
+              </div>
+              {shownTutorChats.map((chat) => (
+                <button
+                  key={chat.id}
+                  className={`ch ${chat.id === activeChannelId ? 'active' : ''}`}
+                  onClick={() => onOpenTutorChat(chat.id)}
+                  title={t('tutor.chatWith', { name: chat.studentName })}
+                >
+                  <Avatar name={chat.studentName} avatar={chat.avatar} size={20} className="dm-avatar" />
+                  <span className="label">{chat.studentName}</span>
+                  {chat.waiting ? <span className="badge" title={t('tutor.waiting')}>{chat.waiting}</span> : null}
+                </button>
+              ))}
+              {tutorChats.length > 6 ? (
+                <button className="side-more" onClick={() => setAllTutorChats((value) => !value)}>
+                  {allTutorChats ? t('tutor.fewer') : t('tutor.all', { count: tutorChats.length })}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="sgroup">
             <div className="sgroup-head">

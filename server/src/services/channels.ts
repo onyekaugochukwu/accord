@@ -10,6 +10,7 @@ export interface ChannelListItem {
   isQuestions: boolean;
   isAnnouncements: boolean;
   aiAutoPublish: boolean;
+  isTutor: boolean;
   isPrivate: boolean;
   groupIds: string[];
   kbScopes: string[];
@@ -76,6 +77,7 @@ export function listChannelsForUser(workspaceId: string, userId: string): Channe
       isQuestions: Boolean(channel.is_questions),
       isAnnouncements: Boolean(channel.is_announcements),
       aiAutoPublish: Boolean(channel.ai_auto_publish),
+      isTutor: Boolean(channel.is_tutor),
       isPrivate: Boolean(channel.is_private),
       groupIds: channelGroupIds(channel.id),
       kbScopes: safeJson<string[]>(channel.kb_scopes, []),

@@ -29,6 +29,7 @@ import { startDigestScheduler } from './digest.js';
 import { startReminderScheduler } from './reminders.js';
 import { startKbSyncScheduler } from './kb-sync.js';
 import { eventsRouter } from './routes/events.js';
+import { tutorRouter } from './routes/tutor.js';
 import { ssoRouter } from './routes/sso.js';
 import { studyRouter } from './study/routes.js';
 
@@ -131,6 +132,7 @@ app.use('/api', filesRouter);
 app.use('/api', channelRouter);
 app.use('/api', messageRouter);
 app.use('/api', eventsRouter);
+app.use('/api', tutorRouter);
 app.use('/api/study', studyRouter);
 app.use('/api/admin', groupsRouter);
 app.use('/api/admin', reviewRouter);

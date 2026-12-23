@@ -98,7 +98,7 @@ export function ThreadPanel({
         </span>
         <div className="titles">
           <span className="t1">{t('thread.title')}</span>
-          <span className="t2"># {channel.name}</span>
+          <span className="t2">{channel.isTutor ? t('tutor.privateChat') : `# ${channel.name}`}</span>
         </div>
         {thread?.replies.length ? (
           <button className="btn btn-ghost btn-small thread-summarize" onClick={() => void summarize()} disabled={summaryBusy}>

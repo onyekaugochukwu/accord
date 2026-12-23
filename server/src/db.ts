@@ -502,6 +502,15 @@ addColumn('channels', 'is_private', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channels', 'deleted_at', 'INTEGER');
 // AI answers in this channel go out without an admin's review (a per-channel choice, off by default).
 addColumn('channels', 'ai_auto_publish', 'INTEGER NOT NULL DEFAULT 0');
+// A student's private chat with the AI tutor. Staff can read it; it never appears in search for others.
+addColumn('channels', 'is_tutor', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tutor_settings (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    settings TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL
+  );
+`);
 addColumn('channel_members', 'can_invite', 'INTEGER NOT NULL DEFAULT 0');
 // Only an invitation opens a private channel. Other rows just remember what someone has read. Rows
 // from before this column existed mixed the two, so private channels start with no one invited.
@@ -672,6 +681,7 @@ export interface UserRow {
 export interface ChannelRow {
   id: string;
   ai_auto_publish: number;
+  is_tutor: number;
   workspace_id: string;
   name: string;
   type: 'channel' | 'dm';

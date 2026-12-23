@@ -29,6 +29,7 @@ export function WelcomeModal({
   emailAvailable,
   workspaceName,
   questionChannel,
+  tutorName,
   onAsk,
   onClose,
 }: {
@@ -36,6 +37,8 @@ export function WelcomeModal({
   emailAvailable: boolean;
   workspaceName: string;
   questionChannel: string | null;
+  /** When the AI tutor is on, its name. */
+  tutorName?: string | null;
   onAsk: () => void;
   onClose: () => void;
 }) {
@@ -47,6 +50,7 @@ export function WelcomeModal({
           { icon: 'check', text: t('welcome.reviewed') },
         ]
       : []),
+    ...(tutorName ? [{ icon: 'spark', text: t('welcome.tutor', { name: tutorName }) }] : []),
     { icon: 'book', text: t('welcome.library') },
   ];
   return (

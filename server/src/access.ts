@@ -19,6 +19,11 @@ export function isReviewerRole(role: string | undefined, canReview: boolean | nu
 
 export function canAccessChannel(channel: ChannelRow, userId: string): boolean {
   if (channel.type === 'dm') {
+    // Staff can read and answer every tutor chat. Students are told so in the chat.
+    if (channel.is_tutor) {
+      const viewer = getUserById(userId);
+      if (viewer && !viewer.disabled && (viewer.role === 'admin' || viewer.can_review)) return true;
+    }
     return Boolean(
       db
         .prepare('SELECT 1 FROM channel_members WHERE channel_id=? AND user_id=?')
