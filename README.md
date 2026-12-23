@@ -304,7 +304,23 @@ Pick a preset and fill in the model ID / API key. OpenAI-compatible base URLs mu
 On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the compose service if needed.
 
 ### Embeddings
-Semantic search and similarity reuse need a separate embedding model. Without one, retrieval falls back to keyword-only and dedupe is skipped. Chat-provider changes never affect the vector index; embedding-model changes can change vector dimensions, so old chunks remain keyword-searchable but may not participate in vector search until re-indexed.
+Embeddings let search find passages that say the same thing in different words ("combine weights" finds "weighted mean"). Search always combines them with keyword search. Each workspace chooses in **Settings → AI providers → Embedding model**:
+
+| Choice | What it means |
+|---|---|
+| **Built-in** (default in Docker) | bge-small-en-v1.5, English, runs on this server's CPU. Free, no key, and no course text leaves the server. Downloaded once on first use (about 35 MB, into `data/models`). Uses about 200 MB of memory and adds about 48 MB to the image. |
+| **OpenAI** or another embeddings API | For example `text-embedding-3-small`. Embedding a whole course costs about a cent. Course text is sent to the provider. |
+| **Off** | Keyword search only. |
+
+When you choose or change the model, Accord embeds everything the new model hasn't seen in the background, a batch at a time. The card shows progress, and keyword search keeps working meanwhile. With the built-in model, uploads don't wait for embedding: new material is embedded in the background a few seconds later. If embedding fails (for example, the model can't be downloaded), it pauses, shows why on the card, and retries every 10 minutes.
+
+Run **Settings → Evals → Check all** before and after changing the embedding model to see the difference on your own questions.
+
+Settings for the server (`.env`):
+- `ACCORD_DEFAULT_EMBEDDINGS`: `builtin` (set in the Docker image) or `off`. This is used until an admin chooses.
+- `ACCORD_EMBED_MODEL_DIR`: a folder that already holds `model_quantized.onnx` and `tokenizer.json`, for servers without internet access.
+- `ACCORD_EMBED_MODEL_URL`: where to download those two files (default: `Xenova/bge-small-en-v1.5` on Hugging Face).
+- `ACCORD_EMBED_THREADS`: CPU threads for the built-in model (default 2, at most 4).
 
 ### Web search (optional)
 Enable Tavily, Brave, or SearXNG; results are added as cited context. Use the domain allowlist to prioritize trusted documentation. The connection test runs a real query.
@@ -318,6 +334,8 @@ Each AI question channel (**Channel settings → Web search for AI answers**) an
 **Settings → Evals** holds a test set: questions students ask, each with the course document (and pages, or the lesson in a published course pack) its answer should come from. **Check all** runs the same search real answers use, with no AI model (so it's quick and free), and reports:
 - how often the expected source is among the 8 passages the AI reads, how often it comes from the right pages or lesson, and how often it ranks first, overall and per topic;
 - which questions missed, and what came up instead.
+
+Search also turns common statistics notation into the words course material uses, so `0!`, `P(A|B)`, `P(Z < 1.25)`, `x̄` and `H0` can be found even though keyword search ignores symbols.
 
 Each full check is kept, so you can compare before and after adding or replacing course files, tagging documents, or changing the embedding model. **Ask the AI** on one question writes a full answer and checks it for expected words. Test sets import and export as JSON (`accord-retrieval-tests@1`). To collect real questions, admins can use **Add to AI test set** on any student message in the chat, then choose where its answer should come from.
 
@@ -513,7 +531,7 @@ The production build self-hosts the ONNX Runtime loader and WASM for Whisper (~2
 - No huddles or native mobile apps yet.
 - If the embedding provider changes dimensions, previously embedded chunks are not vector-searchable until re-ingested; keyword search continues to work.
 - The Mock provider is for demos/tests only.
-- Knowledge-base vectors are held in memory: about 6 MB per 1,000 chunks with 1,536-dimension embeddings.
+- Knowledge-base vectors are held in memory: about 1.5 MB per 1,000 passages with the built-in model (384 dimensions), or 6 MB with 1,536-dimension models such as OpenAI's.
 - Password-recovery email requires a working SMTP server; without it, admins can reset member passwords but users cannot self-recover.
 - PWA offline support is limited to the app shell; it is not a full offline chat client.
 - Roles/groups/private channels, CSV onboarding, invite restrictions, TOTP 2FA, session management, backups/restore, retention, PII redaction, full workspace deletion, anonymous questions, scheduled announcements, pins, the Events calendar, email/browser-push/digest notifications, SSO/OIDC, email verification, KB connectors/scheduled sync, AI eval/prompt-versioning/provider-failover, accessibility, multi-workspace, and localization are in. Localized copy covers sign-in, shell navigation, channels, composer, message actions, settings navigation, and common modals; some deep administrative copy still falls back to English.

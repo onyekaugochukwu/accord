@@ -87,6 +87,20 @@ export const CHAT_PRESETS: ProviderPreset[] = [
 
 export const EMBEDDING_PRESETS: ProviderPreset[] = [
   {
+    id: 'builtin',
+    label: 'Built-in (runs on this server, no key)',
+    baseUrl: '',
+    model: 'bge-small-en-v1.5',
+    hint: 'bge-small-en-v1.5: an English model that runs on this server. Free, and no course text leaves the server. It is downloaded once (about 35 MB) on first use and needs about 200 MB of memory.',
+  },
+  {
+    id: 'off',
+    label: 'Off (keyword search only)',
+    baseUrl: '',
+    model: '',
+    hint: 'Search uses keywords only. Questions worded differently from the course material are found less often.',
+  },
+  {
     id: 'openai',
     label: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',

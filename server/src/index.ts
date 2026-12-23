@@ -28,6 +28,7 @@ import { startScheduledMessageScheduler } from './scheduled.js';
 import { startDigestScheduler } from './digest.js';
 import { startReminderScheduler } from './reminders.js';
 import { startKbSyncScheduler } from './kb-sync.js';
+import { scheduleBackfill } from './embedding-backfill.js';
 import { eventsRouter } from './routes/events.js';
 import { tutorRouter } from './routes/tutor.js';
 import { ssoRouter } from './routes/sso.js';
@@ -199,6 +200,8 @@ startScheduledMessageScheduler();
 startDigestScheduler();
 startReminderScheduler();
 startKbSyncScheduler();
+// Embed anything the current embedding model hasn't seen (after an upgrade, a model change, or a restart mid-way).
+setTimeout(() => { const ws = getWorkspace(); if (ws) scheduleBackfill(ws.id); }, 5_000).unref();
 
 server.listen(env.port, '0.0.0.0', () => {
   console.log(`[accord] listening on http://0.0.0.0:${env.port}`);

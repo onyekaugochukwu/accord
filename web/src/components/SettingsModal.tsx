@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { localeNames, useI18n, type Locale } from '../i18n';
 import { getTheme, setTheme, type Theme } from '../theme';
-import type {
+import type { EmbeddingStatus,
   AuditEntry,
   ProviderSummary,
   ProvidersMap,
@@ -169,6 +169,26 @@ function ProviderForm({
   }
 
   const preset = presets.find((item) => item.id === provider);
+  const local = kind === 'embedding' && (provider === 'builtin' || provider === 'off');
+  const [status, setStatus] = useState<EmbeddingStatus | null>(null);
+  useEffect(() => {
+    if (kind !== 'embedding') return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const s = await api<EmbeddingStatus>('/admin/embeddings/status');
+        if (stop) return;
+        setStatus(s);
+        const busy = s.running || s.builtin?.state === 'downloading' || s.builtin?.state === 'loading';
+        timer = setTimeout(() => void poll(), busy ? 2000 : 15000);
+      } catch {
+        if (!stop) timer = setTimeout(() => void poll(), 15000);
+      }
+    };
+    void poll();
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [kind, summary]);
 
   return (
     <section className="provider-card">
@@ -189,11 +209,12 @@ function ProviderForm({
               : kind === 'chat_fallback'
                 ? 'Tried automatically if the primary drafting provider fails. Optional.'
                 : kind === 'embedding'
-                ? 'Used for vector search and semantic deduplication. Switching models can change vector dimensions; old chunks stay keyword-searchable.'
+                ? 'Lets search find passages that say the same thing in different words. After you switch models, Accord embeds the course material again in the background; keyword search keeps working meanwhile.'
                 : 'Optional. Retrieved pages are added as cited context for drafts.'}
           </p>
         </div>
         {summary?.hasKey ? <span className="key-badge"><Icon name="lock" size={12} /> key saved</span> : null}
+        {summary?.isDefault ? <span className="key-badge">default</span> : null}
       </div>
 
       <div className="form-grid">
@@ -208,7 +229,7 @@ function ProviderForm({
           </select>
         </label>
 
-        {kind !== 'search' ? (
+        {kind !== 'search' && !local ? (
           <label className="field">
             <span>Model ID</span>
             <input
@@ -225,6 +246,7 @@ function ProviderForm({
           </label>
         ) : null}
 
+        {!local ? (<>
         <label className="field span-2">
           <span>Base URL</span>
           <input
@@ -252,6 +274,7 @@ function ProviderForm({
             ) : null}
           </small>
         </label>
+        </>) : null}
 
         {kind === 'search' ? (
           <>
@@ -282,6 +305,7 @@ function ProviderForm({
       </div>
 
       {preset?.hint ? <p className="provider-hint">{preset.hint}</p> : null}
+      {kind === 'embedding' && status && status.provider === provider ? <EmbeddingProgress status={status} /> : null}
 
       <div className="provider-actions">
         <button type="button" className="btn btn-ghost btn-small" onClick={() => void test()} disabled={testing}>
@@ -310,6 +334,28 @@ function ProviderForm({
       {testError ? <div className="form-error">{testError}</div> : null}
       {saveError ? <div className="form-error">{saveError}</div> : null}
     </section>
+  );
+}
+
+function EmbeddingProgress({ status }: { status: EmbeddingStatus }) {
+  if (status.provider === 'off' || !status.model) return null;
+  const b = status.builtin;
+  const mb = (n?: number | null) => `${Math.round((n ?? 0) / 1e6)} MB`;
+  let line: string;
+  if (b?.state === 'downloading') line = `Downloading the built-in model: ${mb(b.received)}${b.total ? ` of ${mb(b.total)}` : ''}…`;
+  else if (b?.state === 'loading') line = 'Loading the built-in model…';
+  else if (status.error) line = `Paused: ${status.error}. Accord tries again every 10 minutes, and when you save this card.`;
+  else if (!status.total) line = 'No course material yet. New material is embedded as it is added.';
+  else if (status.embedded >= status.total) line = `All ${status.total.toLocaleString()} passages are searchable by meaning.`;
+  else line = `${status.embedded.toLocaleString()} of ${status.total.toLocaleString()} passages searchable by meaning${status.running ? ' (working in the background)' : ''}.`;
+  const pct = status.total ? Math.round((100 * status.embedded) / status.total) : 0;
+  return (
+    <div className={status.error || b?.state === 'error' ? 'form-error' : 'test-result'} role="status">
+      {line}
+      {status.total && status.embedded < status.total && !status.error ? (
+        <progress max={100} value={pct} style={{ display: 'block', width: '100%', marginTop: 6 }} />
+      ) : null}
+    </div>
   );
 }
 

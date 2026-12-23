@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { db } from '../db.js';
 import { decryptSecret, encryptSecret } from '../crypto.js';
 import { HttpError, estimateTokens, now, safeJson } from '../util.js';
+import { BUILTIN_MODEL, builtinEmbed } from './local-embed.js';
 
 export type ProviderKind = 'chat' | 'chat_fallback' | 'embedding' | 'search';
 
@@ -52,15 +53,32 @@ export const PROVIDERS = [
   'vllm',
   'custom',
   'mock',
+  'builtin',
+  'off',
   'tavily',
   'brave',
   'searxng',
 ] as const;
 
+/**
+ * Embeddings a workspace uses until an admin chooses: the built-in model when ACCORD_DEFAULT_EMBEDDINGS=builtin
+ * (set in the Docker image), otherwise none (keyword search only).
+ */
+export const defaultEmbeddings = (): 'builtin' | 'off' => (process.env.ACCORD_DEFAULT_EMBEDDINGS === 'builtin' ? 'builtin' : 'off');
+
+const builtinConfig = (workspaceId: string): ProviderConfig => ({
+  workspaceId, kind: 'embedding', provider: 'builtin', baseUrl: '', model: BUILTIN_MODEL, apiKey: '', extra: {},
+});
+
 export function getProviderConfig(workspaceId: string, kind: ProviderKind): ProviderConfig | null {
   const row = db
     .prepare('SELECT * FROM provider_configs WHERE workspace_id=? AND kind=?')
     .get(workspaceId, kind) as ProviderRow | undefined;
+  if (kind === 'embedding') {
+    const choice = row?.provider ?? defaultEmbeddings();
+    if (choice === 'off') return null;
+    if (choice === 'builtin') return builtinConfig(workspaceId);
+  }
   if (!row) return null;
   return {
     workspaceId,
@@ -77,6 +95,9 @@ export function providerSummary(workspaceId: string, kind: ProviderKind) {
   const row = db
     .prepare('SELECT * FROM provider_configs WHERE workspace_id=? AND kind=?')
     .get(workspaceId, kind) as ProviderRow | undefined;
+  if (!row && kind === 'embedding' && defaultEmbeddings() === 'builtin') {
+    return { kind, provider: 'builtin', baseUrl: '', model: BUILTIN_MODEL, hasKey: false, extra: {}, updatedAt: null, isDefault: true };
+  }
   if (!row) return null;
   return {
     kind,
@@ -145,6 +166,8 @@ export async function listModels(config: {
   if (config.provider === 'mock') {
     return ['mock-chat', 'mock-embed-256'];
   }
+  if (config.provider === 'builtin') return [BUILTIN_MODEL];
+  if (config.provider === 'off') return [];
   if (!config.baseUrl) throw new HttpError(400, 'Base URL is required');
 
   if (config.provider === 'anthropic') {
@@ -196,6 +219,11 @@ export async function testProvider(
     return { models: [], results: results.length };
   }
 
+  if (kind === 'embedding' && config.provider === 'off') return { models: [] };
+  if (kind === 'embedding' && config.provider === 'builtin') {
+    const [vector] = await builtinEmbed(['connection test']);
+    return { models: [BUILTIN_MODEL], embeddingDim: vector?.length };
+  }
   const models = await listModels(config);
   if (kind === 'embedding' && config.provider !== 'mock') {
     if (!config.model) throw new HttpError(400, 'Embedding model is required');
@@ -350,9 +378,11 @@ function mockEmbed(text: string, dim = 256): number[] {
   return vector.map((v) => v / norm);
 }
 
-export async function embedTexts(config: ProviderConfig, texts: string[]): Promise<number[][]> {
+/** `query: true` for a search question (some models embed questions and passages differently). */
+export async function embedTexts(config: ProviderConfig, texts: string[], { query = false } = {}): Promise<number[][]> {
   if (!texts.length) return [];
   if (config.provider === 'mock') return texts.map((t) => mockEmbed(t));
+  if (config.provider === 'builtin') return builtinEmbed(texts, { query });
   if (!config.baseUrl) throw new HttpError(400, 'Embedding provider base URL is not configured');
   if (!config.model) throw new HttpError(400, 'Embedding model is not configured');
 
@@ -375,9 +405,10 @@ export async function embedTexts(config: ProviderConfig, texts: string[]): Promi
   return vectors;
 }
 
+/** Embeds a search question. */
 export async function embedOne(config: ProviderConfig, text: string): Promise<number[] | null> {
   try {
-    const [vector] = await embedTexts(config, [text]);
+    const [vector] = await embedTexts(config, [text], { query: true });
     return vector ?? null;
   } catch (error) {
     console.warn('[accord] embedding failed:', (error as Error).message);

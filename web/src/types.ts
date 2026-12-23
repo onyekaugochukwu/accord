@@ -222,7 +222,19 @@ export interface ProviderSummary {
   model: string;
   hasKey: boolean;
   extra: Record<string, unknown>;
-  updatedAt: number;
+  updatedAt: number | null;
+  /** Not chosen by an admin: the server's default (the built-in embedding model). */
+  isDefault?: boolean;
+}
+
+export interface EmbeddingStatus {
+  provider: string;
+  model: string | null;
+  total: number;
+  embedded: number;
+  running: boolean;
+  error: string | null;
+  builtin: { state: 'not-downloaded' | 'downloading' | 'loading' | 'ready' | 'error'; received?: number; total?: number | null; error?: string } | null;
 }
 
 export interface ProvidersMap {
