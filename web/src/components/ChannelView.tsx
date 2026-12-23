@@ -11,6 +11,8 @@ import { Icon } from './Icon';
 import { InlineNotices } from './Toasts';
 import { MessageItem } from './MessageItem';
 import { HuddleButton } from './Huddle';
+import { PairButton } from './PairPal';
+import type { PairState } from '../lib/pair';
 import type { HuddleState } from '../lib/huddle';
 
 interface Props {
@@ -54,6 +56,10 @@ interface Props {
   inHuddle?: boolean;
   huddleJoining?: boolean;
   onJoinHuddle?: () => void;
+  pairState?: PairState;
+  inPair?: boolean;
+  pairJoining?: boolean;
+  onOpenPair?: () => void;
 }
 
 export function ChannelView({
@@ -61,6 +67,10 @@ export function ChannelView({
   inHuddle = false,
   huddleJoining = false,
   onJoinHuddle,
+  pairState,
+  inPair = false,
+  pairJoining = false,
+  onOpenPair,
   channel,
   users,
   me,
@@ -266,6 +276,9 @@ export function ChannelView({
           </button>
           {onJoinHuddle && !(channel.isAnnouncements && !isAdmin) && !channel.isTutor ? (
             <HuddleButton state={huddleState} inCall={inHuddle} joining={huddleJoining} onJoin={onJoinHuddle} />
+          ) : null}
+          {onOpenPair && !(channel.isAnnouncements && !isAdmin) && !channel.isTutor ? (
+            <PairButton state={pairState} inSession={inPair} joining={pairJoining} onOpen={onOpenPair} />
           ) : null}
           {!isDm ? (
             <button className="icon-btn" onClick={onOpenPins} title={t('channel.pinned')}>

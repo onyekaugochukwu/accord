@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import { api, errorMessage } from '../lib/api';
 import { HuddlePanel, useHuddles } from './Huddle';
+import { PairPanel, usePairPal } from './PairPal';
 import { connectSocket, disconnectSocket, socket } from '../lib/socket';
 import type { UploadedFile } from '../lib/files';
 import { Sidebar } from './Sidebar';
@@ -321,6 +322,7 @@ export function Workspace({
   }, [canReview]);
 
   const huddle = useHuddles(meState, showToast);
+  const pair = usePairPal(meState, showToast);
 
   // The AI tutor: the student's own chat, and for staff the list of students' chats.
   const [tutor, setTutor] = useState<TutorStatus | null>(null);
@@ -1228,6 +1230,10 @@ export function Workspace({
           inHuddle={huddle.call?.channelId === activeChannel.id}
           huddleJoining={huddle.joining === activeChannel.id}
           onJoinHuddle={() => void huddle.join(activeChannel.id)}
+          pairState={pair.sessions[activeChannel.id]}
+          inPair={pair.session?.channelId === activeChannel.id}
+          pairJoining={pair.joining === activeChannel.id}
+          onOpenPair={pair.config && Object.keys(pair.config.runners).length ? () => void pair.start(activeChannel.id) : undefined}
           channel={activeChannel}
           users={users}
           me={meState}
@@ -1518,6 +1524,30 @@ export function Workspace({
           })()}
           onOpenChannel={() => selectChannel(huddle.call!.channelId)}
           onLeave={huddle.leave}
+          onNotice={showToast}
+        />
+      ) : null}
+
+      {pair.session && pair.session.state ? (
+        <PairPanel
+          session={pair.session}
+          users={users}
+          me={meState}
+          channelLabel={(() => {
+            const c = channels.find((channel) => channel.id === pair.session!.channelId);
+            return c ? (c.type === 'dm' ? c.displayName : `#${c.name}`) : '';
+          })()}
+          open={pair.open}
+          onOpenChange={pair.setOpen}
+          onLeave={pair.leave}
+          onPost={async (text) => {
+            await api(`/channels/${pair.session!.channelId}/messages`, { body: { body: text, attachments: [] } });
+          }}
+          onShareScreen={async () => {
+            const channelId = pair.session!.channelId;
+            const call = huddle.call?.channelId === channelId ? huddle.call : await huddle.join(channelId);
+            if (call && !call.screen) await call.setScreen(true).catch((error: Error) => showToast(error.message, 'warn'));
+          }}
           onNotice={showToast}
         />
       ) : null}

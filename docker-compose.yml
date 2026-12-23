@@ -28,6 +28,11 @@ services:
       TURN_SECRET: ${TURN_SECRET:-}
       STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302}
       HUDDLE_RELAY_ONLY: ${HUDDLE_RELAY_ONLY:-}
+      # PairPal (README: PairPal). Where the host's browser runs Python, R and SQL. Empty turns a language off.
+      PAIR_MAX_PEOPLE: ${PAIR_MAX_PEOPLE:-6}
+      PAIR_PYTHON_URL: ${PAIR_PYTHON_URL-https://onyekaugochukwu.github.io/pycode/}
+      PAIR_R_URL: ${PAIR_R_URL-https://onyekaugochukwu.github.io/arr/}
+      PAIR_SQL_URL: ${PAIR_SQL_URL-https://onyekaugochukwu.github.io/dbify/}
     volumes:
       - accord-data:/app/data
 

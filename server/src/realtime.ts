@@ -5,6 +5,7 @@ import { accessibleChannelIds, canAccessChannel } from './access.js';
 import { parseCookies, userFromToken, SESSION_COOKIE, type AuthUser } from './auth.js';
 import { now } from './util.js';
 import { registerHuddleEvents } from './huddles.js';
+import { registerPairEvents } from './pair.js';
 
 let io: Server | null = null;
 const online = new Map<string, number>();
@@ -50,6 +51,7 @@ export function initRealtime(httpServer: HttpServer): Server {
     }
     socket.emit('presence:init', { userIds: [...online.keys()] });
     registerHuddleEvents(io!, socket, { id: user.id, workspaceId, name: user.name });
+    registerPairEvents(io!, socket, { id: user.id, workspaceId, name: user.name });
 
     const typingLast = new Map<string, number>();
     socket.on('typing', (payload: { channelId?: string }) => {

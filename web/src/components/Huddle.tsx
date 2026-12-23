@@ -54,17 +54,19 @@ export function useHuddles(me: User, onNotice: (text: string, kind?: 'info' | 'w
   }, [call, onNotice]);
 
   const join = useCallback(
-    async (channelId: string) => {
-      if (call?.channelId === channelId) return;
+    async (channelId: string): Promise<HuddleCall | null> => {
+      if (call?.channelId === channelId) return call;
       if (call) call.leave();
       setJoining(channelId);
       const next = new HuddleCall(channelId, me.id);
       try {
         await next.start();
         setCall(next);
+        return next;
       } catch (error) {
         setCall(null);
         onNotice((error as Error).message, 'warn');
+        return null;
       } finally {
         setJoining(null);
       }

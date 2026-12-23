@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, describe, test } from 'node:test';
@@ -49,7 +50,7 @@ function makePdf(text) {
 describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_BIN' }, () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'accord-ui-test-'));
   const problems = [];
-  let origin, server, browser, teacherCookie, invite, teacher;
+  let origin, server, runner, browser, teacherCookie, invite, teacher;
   let shot = 0;
 
   async function api(cookie, method, path, body) {
@@ -98,9 +99,31 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
       });
     });
     origin = `http://127.0.0.1:${port}`;
+    // A stand-in for pycode's runner mode (same messages), so PairPal can be tested offline.
+    runner = createHttpServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(`<!doctype html><script>
+        let parent0 = null;
+        addEventListener('message', (e) => {
+          const m = e.data; if (!m || m.pp !== 1) return;
+          parent0 ??= e.origin;
+          const post = (x) => parent.postMessage({ pp: 1, ...x }, parent0);
+          if (m.type === 'hello') post({ type: 'ready', app: 'fake', lang: 'python', version: 'Python 3.test', features: { input: true } });
+          if (m.type === 'run') {
+            post({ type: 'stream', id: m.id, name: 'stdout', text: 'ran: ' + m.code.trim() + '\\n' });
+            post({ type: 'display', id: m.id, data: { 'text/html': '<table class=dataframe><tr><th>n</th></tr><tr><td>42</td></tr></table><img src=x onerror=alert(1)>' } });
+            post({ type: 'done', id: m.id, ok: true, ms: 1 });
+          }
+        });
+      </script>`);
+    });
+    await new Promise((resolve) => runner.listen(0, '127.0.0.1', resolve));
     server = spawn(process.execPath, ['server/dist/index.js'], {
       cwd: repo,
-      env: { ...process.env, NODE_ENV: 'production', PORT: String(port), DATA_DIR: dataDir, ACCORD_SECRET: 'test-only', APP_ORIGIN: origin },
+      env: {
+        ...process.env, NODE_ENV: 'production', PORT: String(port), DATA_DIR: dataDir, ACCORD_SECRET: 'test-only', APP_ORIGIN: origin,
+        PAIR_PYTHON_URL: `http://127.0.0.1:${runner.address().port}/`, PAIR_R_URL: '', PAIR_SQL_URL: '',
+      },
     });
     let log = '';
     server.stdout.on('data', (data) => (log += data));
@@ -132,6 +155,7 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
   after(async () => {
     await browser?.close();
     server?.kill();
+    runner?.close();
   });
 
   test('a student joins by link, asks without tagging anyone, and gets the approved answer', async () => {
@@ -491,5 +515,37 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await page.reload();
     await see(page, '1 of 2 done');
     assert.equal(await page.$('.study-mark.updated'), null, 'the update was taken back');
+  });
+  test('two people code together in PairPal, and output from the runner is shown safely', async () => {
+    const joined = await api('', 'POST', '/register', { inviteCode: invite, name: 'Pat Pair', email: 'pat@example.test', password });
+    const host = await open(laptop, '/', teacherCookie);
+    const guest = await open(laptop, '/', joined.cookie);
+    for (const page of [host, guest]) {
+      await page.locator('.chan-title').wait();
+      const welcome = await page.$('::-p-text(Look around first)');
+      if (welcome) await welcome.click();
+    }
+    await host.locator('.sidebar ::-p-text(general)').click();
+    await guest.locator('.sidebar ::-p-text(general)').click();
+    await host.waitForSelector('button[title="Code together (PairPal)"]');
+    await host.$eval('button[title="Code together (PairPal)"]', (b) => b.click());
+    await host.waitForSelector('.pair-panel .monaco-editor');
+    await host.waitForFunction(() => /runs in your browser/.test(document.querySelector('.pair-status')?.textContent ?? ''));
+    await guest.waitForSelector('.huddle-chip.pair');
+    await guest.$eval('.huddle-chip.pair', (b) => b.click());
+    await guest.waitForSelector('.pair-panel .monaco-editor');
+    await host.locator('.pair-panel .monaco-editor .view-lines').click();
+    await host.keyboard.type('print(6 * 7)');
+    await guest.waitForFunction(() => document.querySelector('.pair-panel .view-lines')?.textContent.replace(/\u00a0/g, ' ').includes('print(6 * 7)'));
+    await guest.$eval('.pair-toolbar .btn-primary', (b) => b.click());
+    await host.waitForFunction(() => /ran: print\(6 \* 7\)/.test(document.querySelector('.pair-output-list')?.textContent ?? ''));
+    await guest.waitForFunction(() => document.querySelector('.pair-html table td')?.textContent === '42');
+    assert.equal(await guest.$('.pair-html img'), null, 'markup that could run code is removed');
+    await look(guest, 'laptop-pairpal');
+    await host.$eval('.pair-head .btn-danger-ghost', (b) => b.click());
+    await guest.$eval('.pair-head .btn-danger-ghost', (b) => b.click());
+    await host.waitForFunction(() => !document.querySelector('.pair-panel'));
+    await host.browserContext().close();
+    await guest.browserContext().close();
   });
 });
