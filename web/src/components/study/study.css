@@ -153,3 +153,6 @@ html[data-theme="dark"] .pack-state.live { color: #4fc79f; }
   .lesson-table table { font-size: 15px; }
   .packs { padding-inline: 16px; }
 }
+.study-unplan { display: block; margin: -6px 0 6px 28px; padding: 4px 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; min-height: 32px; }
+.study-unplan:hover { color: var(--text); }
+[dir="rtl"] .study-unplan { margin: -6px 28px 6px 0; }

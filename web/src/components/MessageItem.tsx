@@ -211,7 +211,9 @@ export function MessageItem({
             <span className="name">{author?.name ?? 'Unknown member'}</span>
             {sharedName ? <span className="handle">@{sharedName}</span> : null}
             {isBot ? <span className="bot-badge">BOT</span> : null}
-            {viaAI ? (
+            {viaAI && message.metadata?.autoPublished ? (
+              <span className="ai-tag unchecked" title={t('message.aiUncheckedHelp')}>{t('message.aiUnchecked')}</span>
+            ) : viaAI ? (
               <span className="ai-tag" title={approvedBy ? `Approved by ${approvedBy.name}` : 'AI-assisted'}>
                 {isBot ? `Approved by ${approvedBy?.name ?? 'an admin'}` : 'via Accord AI'}
               </span>

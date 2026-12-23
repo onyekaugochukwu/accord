@@ -312,3 +312,47 @@ test('draft prompts name the asker only when the question is not anonymous', asy
   assert.doesNotMatch(anonymousDraft, /Zephyrine|Quill/);
   assert.match(await draftFor(false), /Zephyrine Quill/);
 });
+
+test('channels that skip review publish AI answers at once, marked unchecked and never reused', async () => {
+  const channelId = '66666666-6666-4666-8666-666666666666';
+  const userId = 'quick-asker';
+  db.prepare(
+    `INSERT INTO channels (id,workspace_id,name,type,topic,is_questions,kb_scopes,ai_auto_publish,created_at)
+     VALUES (?,?,'quick','channel','',1,'[]',1,?)`,
+  ).run(channelId, workspaceId, now());
+  db.prepare(
+    `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+     VALUES (?,?,'quick@example.com','Quick Asker','*','member','',?)`,
+  ).run(userId, workspaceId, now());
+  if (!db.prepare("SELECT 1 FROM users WHERE workspace_id=? AND role='bot'").get(workspaceId)) {
+    db.prepare(
+      `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+       VALUES ('test-bot',?,'bot@example.com','Accord AI','*','bot','',?)`,
+    ).run(workspaceId, now());
+  }
+  const draftFor = async (id: string, open = true) => {
+    const message = insertMessage({ channelId, userId, body: 'What is variance?' });
+    if (!open) db.prepare("UPDATE messages SET question_state='resolved' WHERE id=?").run(message.id);
+    db.prepare(
+      `INSERT INTO ai_drafts
+        (id,workspace_id,channel_id,question_message_id,requested_by,status,question_text,created_at,updated_at)
+       VALUES (?,?,?,?,?,'drafting','What is variance?',?,?)`,
+    ).run(id, workspaceId, channelId, message.id, userId, now(), now());
+    await generateDraft(id);
+    return getDraft(id)!;
+  };
+
+  const draft = await draftFor('auto-1');
+  assert.equal(draft.status, 'approved', draft.error ?? undefined);
+  const answer = db.prepare('SELECT user_id, kind, metadata FROM messages WHERE id=?').get(draft.published_message_id!) as any;
+  assert.equal(answer.kind, 'ai_answer');
+  assert.equal(JSON.parse(answer.metadata).autoPublished, true);
+  assert.equal((db.prepare('SELECT role FROM users WHERE id=?').get(answer.user_id) as any).role, 'bot');
+  assert.equal(db.prepare('SELECT 1 FROM approved_answers WHERE question_message_id=?').get(draft.question_message_id), undefined);
+
+  // A question someone already closed is left for review instead.
+  assert.equal((await draftFor('auto-2', false)).status, 'ready');
+
+  db.prepare('UPDATE channels SET ai_auto_publish=0 WHERE id=?').run(channelId);
+  assert.equal((await draftFor('auto-3')).status, 'ready', 'reviewed again once the setting is off');
+});

@@ -542,3 +542,17 @@ export function studyFile(user: { workspaceId: string; canReview: boolean }, ver
   if (!file) throw new HttpError(404, 'File not found');
   return file;
 }
+
+/**
+ * Takes a started lesson out of the person's plan (for one opened by mistake): its progress is forgotten,
+ * so it waits for its turn in course order again. Finished lessons are never reset this way.
+ */
+export function resetLesson(workspaceId: string, userId: string, moduleId: string, lessonId: string): boolean {
+  const result = db
+    .prepare(
+      `DELETE FROM study_progress WHERE user_id=? AND module_id=? AND lesson_key=? AND status='started'
+         AND module_id IN (SELECT id FROM study_modules WHERE workspace_id=?)`,
+    )
+    .run(userId, moduleId, lessonId, workspaceId);
+  return Number(result.changes) > 0;
+}

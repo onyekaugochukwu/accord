@@ -1328,6 +1328,47 @@ Object.assign(ar, {
   'practice.allRight': 'أجبت عنها كلها. أحسنت.',
 });
 
+Object.assign(en, {
+  'channel.aiInstant': 'AI answers · not reviewed',
+  'study.removeFromPlan': 'Remove from my plan',
+  'create.autoPublish': 'Publish AI answers without review',
+  'create.autoPublishHelp': 'Answers appear at once, marked as not checked by a tutor. They are never saved as approved answers.',
+  'message.aiUnchecked': 'AI · not checked by a tutor',
+  'message.aiUncheckedHelp': 'Published without review because this channel allows it. It may contain mistakes.',
+  'settings.reviewTitle': 'Reviewing AI answers',
+  'settings.reviewHelp': 'AI answers wait for an admin\'s approval. To let them go out without review in one channel, open that channel\'s settings and turn on “Publish AI answers without review”.',
+});
+Object.assign(es, {
+  'channel.aiInstant': 'Respuestas de IA · sin revisión',
+  'study.removeFromPlan': 'Quitar de mi plan',
+  'create.autoPublish': 'Publicar respuestas de IA sin revisión',
+  'create.autoPublishHelp': 'Las respuestas aparecen al instante, marcadas como no revisadas por un tutor. Nunca se guardan como respuestas aprobadas.',
+  'message.aiUnchecked': 'IA · no revisada por un tutor',
+  'message.aiUncheckedHelp': 'Publicada sin revisión porque este canal lo permite. Puede contener errores.',
+  'settings.reviewTitle': 'Revisión de respuestas de IA',
+  'settings.reviewHelp': 'Las respuestas de IA esperan la aprobación de un administrador. Para publicarlas sin revisión en un canal, abre los ajustes de ese canal y activa «Publicar respuestas de IA sin revisión».',
+});
+Object.assign(fr, {
+  'channel.aiInstant': 'Réponses IA · sans relecture',
+  'study.removeFromPlan': 'Retirer de mon plan',
+  'create.autoPublish': 'Publier les réponses de l’IA sans relecture',
+  'create.autoPublishHelp': 'Les réponses apparaissent aussitôt, signalées comme non vérifiées par un tuteur. Elles ne sont jamais enregistrées comme réponses approuvées.',
+  'message.aiUnchecked': 'IA · non vérifiée par un tuteur',
+  'message.aiUncheckedHelp': 'Publiée sans relecture car ce canal le permet. Elle peut contenir des erreurs.',
+  'settings.reviewTitle': 'Relecture des réponses de l’IA',
+  'settings.reviewHelp': 'Les réponses de l’IA attendent l’approbation d’un administrateur. Pour les publier sans relecture dans un canal, ouvrez ses paramètres et activez « Publier les réponses de l’IA sans relecture ».',
+});
+Object.assign(ar, {
+  'channel.aiInstant': 'إجابات الذكاء الاصطناعي · دون مراجعة',
+  'study.removeFromPlan': 'إزالة من خطتي',
+  'create.autoPublish': 'نشر إجابات الذكاء الاصطناعي دون مراجعة',
+  'create.autoPublishHelp': 'تظهر الإجابات فورًا مع إشارة إلى أن معلمًا لم يراجعها، ولا تُحفظ أبدًا كإجابات معتمدة.',
+  'message.aiUnchecked': 'ذكاء اصطناعي · لم يراجعها معلم',
+  'message.aiUncheckedHelp': 'نُشرت دون مراجعة لأن هذه القناة تسمح بذلك. قد تحتوي على أخطاء.',
+  'settings.reviewTitle': 'مراجعة إجابات الذكاء الاصطناعي',
+  'settings.reviewHelp': 'تنتظر إجابات الذكاء الاصطناعي موافقة مشرف. لنشرها دون مراجعة في قناة ما، افتح إعدادات تلك القناة وفعّل «نشر إجابات الذكاء الاصطناعي دون مراجعة».',
+});
+
 const dictionaries: Record<Locale, Dictionary> = { en, es, fr, ar };
 
 export function hasStoredLocale(): boolean {

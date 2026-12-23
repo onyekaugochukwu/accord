@@ -22,6 +22,7 @@ export interface Channel {
   topic: string;
   isQuestions: boolean;
   isAnnouncements: boolean;
+  aiAutoPublish?: boolean;
   isPrivate: boolean;
   groupIds: string[];
   kbScopes: string[];

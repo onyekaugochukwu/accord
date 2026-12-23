@@ -336,6 +336,7 @@ export function ChannelSettingsModal({
   const [topic, setTopic] = useState(channel.topic);
   const [isQuestions, setIsQuestions] = useState(channel.isQuestions);
   const [isAnnouncements, setIsAnnouncements] = useState(channel.isAnnouncements);
+  const [aiAutoPublish, setAiAutoPublish] = useState(Boolean(channel.aiAutoPublish));
   const [isPrivate, setIsPrivate] = useState(channel.isPrivate);
   const [groupIds, setGroupIds] = useState<string[]>(channel.groupIds);
   const [scopes, setScopes] = useState<string[]>(channel.kbScopes);
@@ -351,7 +352,7 @@ export function ChannelSettingsModal({
     try {
       const result = await api<{ channel: Partial<Channel> }>(`/channels/${channel.id}`, {
         method: 'PATCH',
-        body: { topic, isQuestions, isAnnouncements, isPrivate, groupIds, kbScopes: scopes },
+        body: { topic, isQuestions, isAnnouncements, isPrivate, groupIds, kbScopes: scopes, aiAutoPublish: isQuestions && aiAutoPublish },
       });
       onSaved(result.channel);
     } catch (err) {
@@ -376,6 +377,15 @@ export function ChannelSettingsModal({
               <small>{t('create.topicAiHelp')}</small>
             </span>
           </label>
+          {isQuestions ? (
+            <label className="check-row sub">
+              <input type="checkbox" checked={aiAutoPublish} onChange={(event) => setAiAutoPublish(event.target.checked)} />
+              <span>
+                <strong>{t('create.autoPublish')}</strong>
+                <small>{t('create.autoPublishHelp')}</small>
+              </span>
+            </label>
+          ) : null}
           <label className="check-row">
             <input
               type="checkbox"

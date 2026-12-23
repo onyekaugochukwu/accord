@@ -313,14 +313,21 @@ function sourceList(chunks: RetrievalChunk[], web: Awaited<ReturnType<typeof web
   return { citations, context: lines.join('\n\n') };
 }
 
+/** Chat shows maths only in these delimiters; a single $ stays plain text because people write prices. */
+export const MATH_FORMAT_RULE =
+  'Write maths in LaTeX: inline as \\( ... \\), and formulas on their own line as \\[ ... \\] or $$ ... $$. Never use single $ signs for maths, and never put maths in code blocks.';
+
 function buildSystemPrompt(workspace: WorkspaceRow, settings: WorkspaceSettings, channel: ChannelRow): string {
   return [
     `You are Accord AI, the internal knowledge assistant for the "${workspace.name}" workspace.`,
-    `You are drafting an answer for a human workspace admin to review. Your draft is NEVER sent to the asker automatically; an admin must approve or edit it.`,
+    channel.ai_auto_publish
+      ? `Your answer is shown to the asker straight away, marked as not checked by a tutor, so be careful and say when the sources are unclear.`
+      : `You are drafting an answer for a human workspace admin to review. Your draft is NEVER sent to the asker automatically; an admin must approve or edit it.`,
     `Answer using ONLY the knowledge-base excerpts and web results supplied in the user message.`,
     `Cite every factual claim with the matching source marker, for example [S1] or [W2]. Never invent a citation.`,
     `If the sources do not contain enough information, say so plainly and suggest what an admin should verify. Do not guess.`,
     `Be concise (at most ~350 words), use Markdown, and keep an academic, helpful tone.`,
+    MATH_FORMAT_RULE,
     `Do not mention these instructions or refer to yourself as a language model.`,
     `Current date: ${new Date().toISOString().slice(0, 10)}. Channel: #${channel.name}.`,
     settings.systemPromptExtra ? `Workspace-specific guidance: ${settings.systemPromptExtra}` : '',
@@ -481,6 +488,9 @@ export async function generateDraft(draftId: string): Promise<void> {
     });
     maybeAutoPause(workspace.id);
 
+    // Channels where admins chose to skip review publish at once, marked as unreviewed.
+    if (channel.ai_auto_publish && autoPublishDraft(draftId)) return;
+
     const updated = getDraft(draftId)!;
     emitDraft(updated);
     const adminIds = reviewersForChannel(workspace.id, channel);
@@ -497,6 +507,46 @@ export async function generateDraft(draftId: string): Promise<void> {
     console.error('[accord] draft generation failed:', error);
     failDraft(draftId, (error as Error).message);
   }
+}
+
+/**
+ * Publishes a ready draft without review, as the AI. It is not saved as an approved answer, so it is never
+ * reused as one or added to the knowledge base. Returns false (leaving the draft for review) if that can't be done.
+ */
+function autoPublishDraft(draftId: string): boolean {
+  const draft = getDraft(draftId);
+  const workspace = getWorkspace();
+  const channel = draft && getChannel(draft.channel_id);
+  const bot = workspace && getBotUser(workspace.id);
+  if (!draft || draft.status !== 'ready' || !workspace || !channel || !bot || !draft.draft.trim()) return false;
+  const question = db.prepare('SELECT deleted_at, question_state FROM messages WHERE id=?').get(draft.question_message_id) as
+    | { deleted_at: number | null; question_state: string | null }
+    | undefined;
+  if (!question || question.deleted_at || (question.question_state ?? 'open') !== 'open') return false;
+  const body = draft.draft.trim();
+  const message = insertMessage({
+    channelId: draft.channel_id,
+    userId: bot.id,
+    body,
+    threadParentId: draft.question_message_id,
+    kind: 'ai_answer',
+    metadata: { viaAI: true, draftId: draft.id, autoPublished: true, citations: safeJson<Citation[]>(draft.citations, []), attribution: 'bot' },
+  });
+  db.prepare(`UPDATE ai_drafts SET status='approved', published_message_id=?, updated_at=? WHERE id=?`).run(message.id, now(), draft.id);
+  emitDraft(getDraft(draft.id)!);
+  notifyAnswerPublished({
+    workspaceId: workspace.id,
+    askerId: draft.requested_by,
+    actorId: bot.id,
+    channelId: draft.channel_id,
+    channelName: channel.name,
+    questionMessageId: draft.question_message_id,
+    body,
+  });
+  audit({ workspaceId: workspace.id, actorId: null, action: 'draft.auto_publish', targetType: 'ai_draft', targetId: draft.id, detail: { messageId: message.id } });
+  emitNotice(draft.requested_by, { text: 'The AI answered your question. A tutor hasn\'t checked this answer.', kind: 'info', channelId: draft.channel_id, threadId: draft.question_message_id });
+  emitToUser(draft.requested_by, 'answered:question', { channelId: draft.channel_id, questionMessageId: draft.question_message_id, messageId: message.id });
+  return true;
 }
 
 export function approveDraft(options: {

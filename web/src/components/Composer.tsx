@@ -4,7 +4,7 @@ import { fileLimits, tooLargeMessage, uploadFile, type UploadedFile } from '../l
 import { formatBytes } from '../lib/format';
 import { readUnsent, saveUnsent } from '../lib/drafts';
 import { Icon } from './Icon';
-import { MarkdownToolbar } from './MarkdownToolbar';
+import { MarkdownToolbar, dropEmptyMarks } from './MarkdownToolbar';
 import { useI18n } from '../i18n';
 
 interface PendingFile {
@@ -152,7 +152,7 @@ export function Composer({
   }
 
   async function send() {
-    const body = value.trim();
+    const body = dropEmptyMarks(value).trim();
     if ((!body && !pending.length) || busy) return;
     const broadcast = body.match(/(^|[^\w@])@(channel|here|all|everyone)\b/i)?.[2]?.toLowerCase();
     if (broadcast && !window.confirm(t('composer.broadcastConfirm', { token: `@${broadcast}` }))) {

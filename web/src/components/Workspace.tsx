@@ -541,6 +541,7 @@ export function Workspace({
       id: string;
       topic: string;
       isQuestions: boolean;
+      aiAutoPublish?: boolean;
       kbScopes: string[];
     }) => {
       setChannels((current) =>
@@ -550,6 +551,7 @@ export function Workspace({
                 ...channel,
                 topic: payload.topic,
                 isQuestions: payload.isQuestions,
+                aiAutoPublish: payload.aiAutoPublish ?? channel.aiAutoPublish,
                 kbScopes: payload.kbScopes,
               }
             : channel,

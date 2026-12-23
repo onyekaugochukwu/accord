@@ -500,6 +500,8 @@ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_id ON sessions(id)');
 addColumn('channels', 'is_announcements', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channels', 'is_private', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channels', 'deleted_at', 'INTEGER');
+// AI answers in this channel go out without an admin's review (a per-channel choice, off by default).
+addColumn('channels', 'ai_auto_publish', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('channel_members', 'can_invite', 'INTEGER NOT NULL DEFAULT 0');
 // Only an invitation opens a private channel. Other rows just remember what someone has read. Rows
 // from before this column existed mixed the two, so private channels start with no one invited.
@@ -669,6 +671,7 @@ export interface UserRow {
 
 export interface ChannelRow {
   id: string;
+  ai_auto_publish: number;
   workspace_id: string;
   name: string;
   type: 'channel' | 'dm';
