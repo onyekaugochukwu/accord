@@ -156,3 +156,6 @@ html[data-theme="dark"] .pack-state.live { color: #4fc79f; }
 .study-unplan { display: block; margin: -6px 0 6px 28px; padding: 4px 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; min-height: 32px; }
 .study-unplan:hover { color: var(--text); }
 [dir="rtl"] .study-unplan { margin: -6px 28px 6px 0; }
+.lesson-picture { display: block; cursor: zoom-in; border-radius: 10px; }
+.lesson-picture img { border: 1px solid var(--border); background: #fff; }
+.lesson-picture:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
