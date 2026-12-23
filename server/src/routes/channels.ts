@@ -389,18 +389,24 @@ channelRouter.post(
   }),
 );
 
+// Who is in a channel: anyone who can open the channel may see it (they already see who posts there).
+// How each person got in (invited, a group, admin) is for admins only.
 channelRouter.get(
   '/channels/:id/members',
   requireAuth,
   asyncHandler(async (req, res) => {
-    requireAdminUser(req);
-    const channel = channelFor(req, param(req, 'id'));
+    const channel = channelFor(req as AuthedRequest, param(req, 'id'));
+    const ids = channelMemberIds(channel).filter((id) => getUserById(id)?.role !== 'bot');
+    if (req.user!.role !== 'admin') {
+      res.json({ members: ids.map((id) => ({ id })) });
+      return;
+    }
     const invited = new Set(
       (db.prepare('SELECT user_id FROM channel_members WHERE channel_id=? AND invited=1').all(channel.id) as {
         user_id: string;
       }[]).map((row) => row.user_id),
     );
-    const members = channelMemberIds(channel).map((id) => ({
+    const members = ids.map((id) => ({
       id,
       access: getUserById(id)?.role === 'admin' ? 'admin' : invited.has(id) ? 'invited' : 'group',
     }));

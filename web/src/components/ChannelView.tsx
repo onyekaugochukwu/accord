@@ -46,6 +46,7 @@ interface Props {
   onNotice: (text: string, kind?: 'info' | 'warn' | 'success') => void;
   onToggleSidebar: () => void;
   onOpenPins: () => void;
+  onOpenMembers: () => void;
   onOpenSchedule: () => void;
   unreadNotifications: number;
   onOpenNotifications: () => void;
@@ -96,6 +97,7 @@ export function ChannelView({
   onNotice,
   onToggleSidebar,
   onOpenPins,
+  onOpenMembers,
   onOpenSchedule,
   unreadNotifications,
   onOpenNotifications,
@@ -290,10 +292,10 @@ export function ChannelView({
               <Icon name="clock" size={17} />
             </button>
           ) : null}
-          {!isDm && !channel.isPrivate ? (
-            <span className="members" title={t('channel.workspaceMembers')}>
-              <Icon name="users" size={17} /> {users.length}
-            </span>
+          {!isDm ? (
+            <button className="members" onClick={onOpenMembers} title={t('channel.members')} aria-label={t('channel.members')}>
+              <Icon name="users" size={17} /> <span className="members-count">{channel.memberCount ?? users.length}</span>
+            </button>
           ) : null}
           {!isDm ? (
             <button className="icon-btn" onClick={onOpenChannelOptions} title={t('channel.options')}>

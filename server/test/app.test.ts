@@ -189,9 +189,62 @@ test('private channels open by invitation and close again', async () => {
   await ok(admin, 'POST', `/channels/${id}/members`, { userIds: [eve.id] });
   assert.equal(await read(eve.cookie, id), 200);
   assert.deepEqual((await ok(admin, 'GET', `/channels/${id}/members`)).members.find((m: { id: string }) => m.id === eve.id).access, 'invited');
-  assert.equal((await call(eve.cookie, 'GET', `/channels/${id}/members`)).status, 403);
+  const seenByEve = (await ok(eve.cookie, 'GET', `/channels/${id}/members`)).members;
+  assert.ok(seenByEve.some((m: { id: string }) => m.id === eve.id), 'members can see who is in their channel');
+  assert.ok(seenByEve.every((m: { access?: string }) => m.access === undefined), 'how each person got access is for admins only');
   assert.equal((await ok(admin, 'DELETE', `/channels/${id}/members/${eve.id}`)).stillHasAccess, false);
   assert.equal(await read(eve.cookie, id), 403);
+});
+
+test('a private channel cannot be opened, joined or read from outside by any route', async () => {
+  const insider = await signUp('Ina Inside', 'ina@example.test');
+  const outsider = await signUp('Oto Outside', 'oto@example.test');
+  const id = await privateChannel('exam-board');
+  await ok(admin, 'POST', `/channels/${id}/members`, { userIds: [insider.id] });
+  const secret = 'Board notes: the resit pass mark is confidential';
+  const msg = (await ok(insider.cookie, 'POST', `/channels/${id}/messages`, { body: secret })).message.id as string;
+  const upload = await fetch(`${origin}/api/files?channelId=${id}&name=notes.txt&mime=text/plain`, {
+    method: 'POST', headers: { cookie: insider.cookie, 'content-type': 'application/octet-stream', connection: 'close' }, body: 'private file',
+  });
+  const fileId = ((await upload.json()) as { fileId: string }).fileId;
+  assert.ok(fileId, 'a member can attach a file');
+  const o = outsider.cookie;
+
+  assert.ok(!(await channelNames(o)).includes('exam-board'), 'not in the channel list');
+  assert.ok(!((await ok(o, 'GET', '/channels/browse')).channels as { id: string }[]).some((c) => c.id === id), 'not in Browse channels');
+  const refused: [string, string, unknown?][] = [
+    ['POST', `/channels/${id}/join`],
+    ['GET', `/channels/${id}/messages`],
+    ['POST', `/channels/${id}/messages`, { body: 'let me in' }],
+    ['GET', `/channels/${id}/thread/${msg}`],
+    ['GET', `/channels/${id}/pins`],
+    ['GET', `/channels/${id}/members`],
+    ['POST', `/channels/${id}/members`, { userIds: [outsider.id] }],
+    ['POST', `/channels/${id}/read`],
+    ['POST', `/channels/${id}/star`],
+    ['POST', `/channels/${id}/similar`, { text: 'pass mark' }],
+    ['PATCH', `/channels/${id}`, { isPrivate: false }],
+    ['PATCH', `/messages/${msg}`, { body: 'changed' }],
+    ['DELETE', `/messages/${msg}`],
+    ['POST', `/messages/${msg}/reactions`, { emoji: '👍' }],
+    ['POST', `/messages/${msg}/pin`],
+    ['GET', `/files/${fileId}`],
+  ];
+  for (const [method, path, body] of refused) {
+    const status = (await call(o, method, path, body)).status;
+    assert.ok(status === 403 || status === 404, `${method} ${path} let an outsider through (${status})`);
+  }
+  const found = await ok(o, 'GET', `/search?q=${encodeURIComponent('resit pass mark')}`);
+  assert.equal(JSON.stringify(found).includes('confidential'), false, 'search does not show private messages');
+  // a member without invite rights cannot add people either
+  assert.equal((await call(insider.cookie, 'POST', `/channels/${id}/members`, { userIds: [outsider.id] })).status, 403);
+  assert.equal(await read(o, id), 403, 'still locked out');
+  // a mention from inside does not reach someone outside
+  await ok(insider.cookie, 'POST', `/channels/${id}/messages`, { body: '@oto have a look' });
+  const notes = await ok(o, 'GET', '/notifications');
+  assert.equal(JSON.stringify(notes).includes('have a look'), false, 'no notification leaks the private message');
+  const counts = (await ok(insider.cookie, 'GET', '/channels')).channels.find((c: { id: string }) => c.id === id);
+  assert.equal(counts.memberCount, 2, 'the channel shows how many people are in it (the admin and the member)');
 });
 
 test('students do not receive other people’s contact or security details', async () => {

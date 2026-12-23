@@ -32,6 +32,7 @@ import { SearchModal } from './SearchModal';
 import { AnswerLibraryModal } from './AnswerLibraryModal';
 import { NotificationsModal } from './NotificationsModal';
 import { PinsModal } from './PinsModal';
+import { MembersModal } from './MembersModal';
 import { ScheduleAnnouncementModal } from './ScheduleAnnouncementModal';
 import { EventsModal } from './EventsModal';
 import { forgetUnsent, readUnsent, saveUnsent } from '../lib/drafts';
@@ -81,6 +82,7 @@ type ModalState =
   | { type: 'answers' }
   | { type: 'notifications' }
   | { type: 'pins' }
+  | { type: 'members' }
   | { type: 'schedule' }
   | { type: 'events' }
   | { type: 'kb' }
@@ -1259,6 +1261,7 @@ export function Workspace({
           onNotice={showToast}
           onToggleSidebar={() => setMobileSidebarOpen((open) => !open)}
           onOpenPins={() => setModal({ type: 'pins' })}
+          onOpenMembers={() => setModal({ type: 'members' })}
           onOpenSchedule={() => setModal({ type: 'schedule' })}
           canBroadcast={canBroadcast}
           onJump={jumpTo}
@@ -1356,6 +1359,28 @@ export function Workspace({
           onOpenChannel={(channelId) => {
             setModal(null);
             selectChannel(channelId);
+          }}
+        />
+      ) : null}
+
+      {modal?.type === 'members' && activeChannel ? (
+        <MembersModal
+          channel={activeChannel}
+          users={users}
+          me={meState}
+          isAdmin={isAdmin}
+          onClose={() => setModal(null)}
+          onManage={() => setModal({ type: 'channel-options' })}
+          onMessage={async (person) => {
+            try {
+              const result = await api<{ channel: Channel }>('/dms', { body: { userIds: [person.id] } });
+              setChannels((current) => (current.some((item) => item.id === result.channel.id) ? current : [...current, result.channel]));
+              selectChannel(result.channel.id);
+              setModal(null);
+              void refreshChannels();
+            } catch (err) {
+              showToast(errorMessage(err), 'warn');
+            }
           }}
         />
       ) : null}

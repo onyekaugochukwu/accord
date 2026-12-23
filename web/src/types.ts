@@ -38,6 +38,8 @@ export interface Channel {
   canInvite: boolean;
   unread: number;
   memberIds: string[];
+  /** People who can open the channel (everyone in the workspace for a public channel). */
+  memberCount?: number;
   displayName: string;
   avatar: string | null;
 }
