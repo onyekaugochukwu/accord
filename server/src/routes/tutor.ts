@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { cleanDomains } from '../ai/websearch.js';
 import { audit } from '../audit.js';
 import { requireAuth, type AuthedRequest } from '../auth.js';
 import { db, getBotUser } from '../db.js';
@@ -53,6 +54,9 @@ const settingsSchema = z.object({
   kbScopes: z.array(z.string()).max(12),
   dailyLimit: z.number().int().min(0).max(1000),
   model: z.string().max(120),
+  webSearch: z.enum(['default', 'off', 'on']).default('off'),
+  webDomains: z.array(z.string().max(200)).max(30).default([]),
+  webDailyLimit: z.number().int().min(0).max(1000).default(5),
 });
 
 tutorRouter.get('/admin/tutor', requireAuth, (req, res) => {
@@ -74,7 +78,7 @@ tutorRouter.put(
     // The tutor is the workspace's AI member, so its name and picture show everywhere the AI posts.
     db.prepare('UPDATE users SET name=?, avatar=? WHERE id=?').run(input.name, input.avatar, bot.id);
     const { name: _name, avatar: _avatar, ...rest } = input;
-    saveTutorSettings(me.workspaceId, { ...rest, kbScopes: normalizeTags(input.kbScopes), model: input.model.trim() });
+    saveTutorSettings(me.workspaceId, { ...rest, kbScopes: normalizeTags(input.kbScopes), model: input.model.trim(), webDomains: cleanDomains(input.webDomains) });
     audit({ workspaceId: me.workspaceId, actorId: me.id, action: 'tutor.settings', targetType: 'workspace', targetId: me.workspaceId, detail: { enabled: input.enabled } });
     emitToWorkspace(me.workspaceId, 'members:update', {});
     emitToWorkspace(me.workspaceId, 'tutor:update', {});

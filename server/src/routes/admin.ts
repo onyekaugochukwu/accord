@@ -24,7 +24,7 @@ import {
   syncUserAdminRoom,
 } from '../realtime.js';
 import { workspaceMembers } from '../services/channels.js';
-import { HttpError, newId, now } from '../util.js';
+import { HttpError, newId, normalizeTags, now, safeJson } from '../util.js';
 import { getProviderConfig, providerSummary, saveProviderConfig, testProvider, type ProviderKind } from '../ai/providers.js';
 import {
   approveDraft,
@@ -44,6 +44,7 @@ import { sweepStoredFiles } from '../files.js';
 import { offsiteStatus, runOffsiteBackup } from '../offsite.js';
 import { runRetentionCleanup } from '../retention.js';
 import { listEvals, runEval } from '../ai/eval.js';
+import { checkAllRetrieval, cleanExpected, retrievalHistory } from '../ai/retrieval-check.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -828,28 +829,45 @@ adminRouter.get('/evals', (_req, res) => {
   res.json({ evals: listEvals(workspace.id) });
 });
 
+const expectedSourceSchema = z.object({
+  document: z.union([z.string().trim().min(1).max(200), z.array(z.string().trim().min(1).max(200)).min(1).max(6)]),
+  pages: z.tuple([z.number().int().positive(), z.number().int().positive()]).optional(),
+  passage: z.string().trim().max(200).optional(),
+});
 const evalSchema = z.object({
   question: z.string().trim().min(1).max(2000),
   expectedKeywords: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
   tags: z.array(z.string().trim().max(60)).max(12).default([]),
+  expectedSources: z.array(expectedSourceSchema).max(6).default([]),
+  note: z.string().trim().max(200).default(''),
+  sourceMessageId: z.string().max(100).optional(),
 });
+
+function insertEval(workspaceId: string, adminId: string, input: z.infer<typeof evalSchema>): string {
+  const id = newId();
+  db.prepare(
+    `INSERT INTO ai_evals (id,workspace_id,question,expected_keywords,tags,expected_sources,note,source_message_id,created_by,created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id,
+    workspaceId,
+    input.question,
+    JSON.stringify(input.expectedKeywords),
+    JSON.stringify(normalizeTags(input.tags)),
+    JSON.stringify(cleanExpected(input.expectedSources)),
+    input.note,
+    input.sourceMessageId ?? null,
+    adminId,
+    now(),
+  );
+  return id;
+}
 
 adminRouter.post('/evals', (req, res) => {
   const workspace = getWorkspace()!;
   const admin = (req as AuthedRequest).user!;
   const input = parse(evalSchema, req.body);
-  const id = newId();
-  db.prepare(
-    'INSERT INTO ai_evals (id,workspace_id,question,expected_keywords,tags,created_by,created_at) VALUES (?,?,?,?,?,?,?)',
-  ).run(
-    id,
-    workspace.id,
-    input.question,
-    JSON.stringify(input.expectedKeywords),
-    JSON.stringify(input.tags),
-    admin.id,
-    now(),
-  );
+  const id = insertEval(workspace.id, admin.id, input);
   audit({
     workspaceId: workspace.id,
     actorId: admin.id,
@@ -858,6 +876,129 @@ adminRouter.post('/evals', (req, res) => {
     targetId: id,
   });
   res.status(201).json({ evals: listEvals(workspace.id) });
+});
+
+adminRouter.put('/evals/:id', (req, res) => {
+  const workspace = getWorkspace()!;
+  const input = parse(evalSchema, req.body);
+  const changed = db
+    .prepare(
+      `UPDATE ai_evals SET question=?, expected_keywords=?, tags=?, expected_sources=?, note=?, last_retrieval=NULL
+       WHERE id=? AND workspace_id=?`,
+    )
+    .run(
+      input.question,
+      JSON.stringify(input.expectedKeywords),
+      JSON.stringify(normalizeTags(input.tags)),
+      JSON.stringify(cleanExpected(input.expectedSources)),
+      input.note,
+      param(req, 'id'),
+      workspace.id,
+    );
+  if (!changed.changes) throw new HttpError(404, 'Evaluation not found');
+  res.json({ evals: listEvals(workspace.id) });
+});
+
+/** Adds a test set file (format accord-retrieval-tests@1). Questions already in the set are skipped. */
+const importSchema = z.object({
+  format: z.literal('accord-retrieval-tests@1').optional(),
+  questions: z
+    .array(
+      evalSchema.omit({ sourceMessageId: true }).extend({
+        keywords: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
+        expect: z.array(expectedSourceSchema).max(6).optional(),
+        module: z.union([z.number(), z.string()]).optional(),
+        lesson: z.string().max(120).optional(),
+      }).partial({ expectedKeywords: true, expectedSources: true, note: true, tags: true }),
+    )
+    .min(1)
+    .max(1000),
+});
+
+adminRouter.post('/evals/import', (req, res) => {
+  const workspace = getWorkspace()!;
+  const admin = (req as AuthedRequest).user!;
+  const input = parse(importSchema, req.body);
+  const have = new Set(
+    (db.prepare('SELECT question FROM ai_evals WHERE workspace_id=?').all(workspace.id) as { question: string }[]).map((r) =>
+      r.question.trim().toLowerCase(),
+    ),
+  );
+  let added = 0;
+  let skipped = 0;
+  for (const q of input.questions) {
+    if (have.has(q.question.trim().toLowerCase())) {
+      skipped += 1;
+      continue;
+    }
+    const note = q.note || [q.module !== undefined ? `Module ${q.module}` : '', q.lesson ?? ''].filter(Boolean).join(' · ');
+    insertEval(workspace.id, admin.id, {
+      question: q.question,
+      expectedKeywords: q.expectedKeywords?.length ? q.expectedKeywords : (q.keywords ?? []),
+      tags: q.tags ?? [],
+      expectedSources: q.expectedSources?.length ? q.expectedSources : (q.expect ?? []),
+      note,
+    });
+    have.add(q.question.trim().toLowerCase());
+    added += 1;
+  }
+  audit({ workspaceId: workspace.id, actorId: admin.id, action: 'eval.import', targetType: 'eval', detail: { added, skipped } });
+  res.json({ added, skipped, evals: listEvals(workspace.id) });
+});
+
+adminRouter.get('/evals/export', (_req, res) => {
+  const workspace = getWorkspace()!;
+  res.json({
+    format: 'accord-retrieval-tests@1',
+    name: `${workspace.name}: retrieval test set`,
+    questions: listEvals(workspace.id).map((e) => ({
+      question: e.question,
+      expect: e.expectedSources,
+      keywords: e.expectedKeywords,
+      tags: e.tags,
+      note: e.note,
+    })),
+  });
+});
+
+/** A real student question from the chat, added to the test set (the expected source is chosen afterwards). */
+adminRouter.post('/evals/from-message', (req, res) => {
+  const workspace = getWorkspace()!;
+  const admin = (req as AuthedRequest).user!;
+  const { messageId } = parse(z.object({ messageId: z.string().min(1).max(100) }), req.body);
+  const message = db
+    .prepare(
+      `SELECT m.id, m.body, c.name AS channel_name, c.kb_scopes FROM messages m JOIN channels c ON c.id=m.channel_id
+       WHERE m.id=? AND c.workspace_id=? AND m.deleted_at IS NULL`,
+    )
+    .get(messageId, workspace.id) as { id: string; body: string; channel_name: string; kb_scopes: string } | undefined;
+  if (!message) throw new HttpError(404, 'Message not found');
+  const question = message.body.replace(/<@[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+  if (!question) throw new HttpError(400, 'That message has no text to test with.');
+  const existing = db.prepare('SELECT id FROM ai_evals WHERE workspace_id=? AND (source_message_id=? OR lower(question)=lower(?))').get(workspace.id, message.id, question) as { id: string } | undefined;
+  if (existing) return res.json({ id: existing.id, existed: true, evals: listEvals(workspace.id) });
+  const id = insertEval(workspace.id, admin.id, {
+    question,
+    expectedKeywords: [],
+    tags: safeJson<string[]>(message.kb_scopes, []),
+    expectedSources: [],
+    note: `From #${message.channel_name}`,
+    sourceMessageId: message.id,
+  });
+  res.status(201).json({ id, existed: false, evals: listEvals(workspace.id) });
+});
+
+adminRouter.post('/evals/check', asyncHandler(async (req, res) => {
+  const workspace = getWorkspace()!;
+  const admin = (req as AuthedRequest).user!;
+  const { ids } = parse(z.object({ ids: z.array(z.string()).max(1000).optional() }), req.body ?? {});
+  const summary = await checkAllRetrieval(workspace.id, admin.id, ids);
+  res.json({ summary, history: retrievalHistory(workspace.id), evals: listEvals(workspace.id) });
+}));
+
+adminRouter.get('/evals/history', (_req, res) => {
+  const workspace = getWorkspace()!;
+  res.json({ history: retrievalHistory(workspace.id) });
 });
 
 adminRouter.delete('/evals/:id', (req, res) => {

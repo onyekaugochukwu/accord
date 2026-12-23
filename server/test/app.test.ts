@@ -476,3 +476,104 @@ test('single sign-on checks the browser, the email, and the second factor', asyn
   assert.match(second.location, /^\/#mfa=/);
   assert.doesNotMatch(second.cookie, /accord_session=/);
 });
+
+test('the retrieval test set checks where answers come from, keeps a history, and takes real questions', async () => {
+  const doc = (title: string, chunks: { text: string; page: number }[]) => ok(admin, 'POST', '/kb/documents', { title, sourceType: 'pdf', chunks });
+  await doc('9. Hypothesis-testing.pdf', [
+    { text: 'A p-value is the probability of seeing results at least this extreme if the null hypothesis is true.', page: 12 },
+    { text: 'A type I error rejects a true null hypothesis. A type II error keeps a false one.', page: 64 },
+  ]);
+  await doc('3. Combinatorics.pdf', [{ text: 'Factorials multiply every whole number down to one: 5! = 120. Combinations count selections.', page: 10 }]);
+  const tests = {
+    format: 'accord-retrieval-tests@1',
+    questions: [
+      { question: 'what does a p-value mean', expect: [{ document: ['hypothesis testing'], pages: [10, 18] }], keywords: ['probability'], module: 7, lesson: 'p-value' },
+      { question: 'type I vs type II error', expect: [{ document: ['hypothesis testing'], pages: [62, 69] }], note: 'Module 7 · errors' },
+      { question: 'how do combinations work', expect: [{ document: ['combinatorics'], pages: [23, 31] }], note: 'Module 3 · combinations' },
+      { question: 'how do I make a pivot table', expect: [{ document: ['pivot table'] }], note: 'Module 2 · pivots' },
+      { question: 'Type I vs type II error', expect: [{ document: ['hypothesis testing'] }] },
+    ],
+  };
+  const imported = await ok(admin, 'POST', '/admin/evals/import', tests);
+  assert.deepEqual([imported.added, imported.skipped], [4, 1], 'a question already in the set is skipped');
+  assert.equal(imported.evals.find((e: { question: string }) => e.question === 'what does a p-value mean').note, 'Module 7 · p-value');
+
+  const { summary, history } = await ok(admin, 'POST', '/admin/evals/check', {});
+  assert.equal(summary.checked, 4);
+  assert.equal(summary.documentAtK, 75, 'three of the four expected documents come up (there is no pivot table document)');
+  assert.equal(summary.pageAtK, 50, 'the combinations question finds the right document but not its pages');
+  assert.deepEqual(summary.missed.map((m: { question: string }) => m.question), ['how do I make a pivot table']);
+  assert.equal(history.length, 1);
+  const evals = (await ok(admin, 'GET', '/admin/evals')).evals as any[];
+  const combos = evals.find((e) => e.question === 'how do combinations work');
+  assert.equal(combos.lastRetrieval.documentRank, 1);
+  assert.equal(combos.lastRetrieval.pageRank, null);
+
+  // Checking one question doesn't add to the history (it isn't comparable with a full run).
+  await ok(admin, 'POST', '/admin/evals/check', { ids: [combos.id] });
+  assert.equal((await ok(admin, 'GET', '/admin/evals/history')).history.length, 1);
+
+  const exported = await ok(admin, 'GET', '/admin/evals/export');
+  assert.equal(exported.format, 'accord-retrieval-tests@1');
+  assert.deepEqual(exported.questions[0].expect, [{ document: ['hypothesis testing'], pages: [10, 18] }]);
+
+  // A real student question, added from the chat; its expected source is chosen later.
+  const { cookie } = await signUp('Val Real', 'val@example.test');
+  const asked = (await ok(cookie, 'POST', `/channels/${questions}/messages`, { body: 'is the t test for small samples?' })).message.id;
+  assert.equal((await call(cookie, 'POST', '/admin/evals/from-message', { messageId: asked })).status, 403, 'students can’t add to the test set');
+  const added = await ok(admin, 'POST', '/admin/evals/from-message', { messageId: asked });
+  assert.equal(added.existed, false);
+  const fromChat = added.evals.find((e: { id: string }) => e.id === added.id);
+  assert.equal(fromChat.note, 'From #questions');
+  assert.equal(fromChat.sourceMessageId, asked);
+  assert.equal((await ok(admin, 'POST', '/admin/evals/from-message', { messageId: asked })).existed, true);
+  await ok(admin, 'PUT', `/admin/evals/${added.id}`, { question: fromChat.question, expectedSources: [{ document: 'hypothesis testing', pages: [32, 53] }], note: 'Module 7 · t-test' });
+  assert.equal((await ok(admin, 'GET', '/admin/evals')).evals.find((e: { id: string }) => e.id === added.id).expectedSources[0].document[0], 'hypothesis testing');
+});
+
+test('web search follows each channel’s rules: on or off, which sites, and a daily cap', async () => {
+  let searches = 0;
+  const searx = createServer((_req, res) => {
+    searches += 1;
+    res.setHeader('content-type', 'application/json').end(
+      JSON.stringify({
+        results: [
+          { title: 'Allowed site', url: 'https://example.org/p-values', content: 'What a p-value is.' },
+          { title: 'Other site', url: 'https://elsewhere.test/p', content: 'Something else.' },
+        ],
+      }),
+    );
+  });
+  const searxPort = await listen(searx);
+  try {
+    await ok(admin, 'PUT', '/admin/providers/chat', { provider: 'mock', model: 'mock-chat' });
+    // A search service that is off by default for the workspace.
+    await ok(admin, 'PUT', '/admin/providers/search', { provider: 'searxng', baseUrl: `http://127.0.0.1:${searxPort}`, extra: { enabled: false } });
+    const { cookie } = await signUp('Wes Web', 'wes@example.test');
+    const askAndWait = async (body: string) => {
+      await ok(cookie, 'POST', `/channels/${questions}/messages`, { body });
+      return until(async () =>
+        ((await ok(admin, 'GET', '/admin/drafts?status=active')).drafts as any[]).find((d) => d.questionText === body && d.status === 'ready'),
+      );
+    };
+    await askAndWait('what is a p-value, with no web search?');
+    assert.equal(searches, 0, 'the workspace default is off');
+
+    const patched = await ok(admin, 'PATCH', `/channels/${questions}`, { webSearch: 'on', webDomains: ['https://www.example.org/anything', 'not a site'], webDailyLimit: 1 });
+    assert.deepEqual([patched.channel.webSearch, patched.channel.webDomains, patched.channel.webDailyLimit], ['on', ['example.org'], 1]);
+    const draft = await askAndWait('what is a p-value, from the web?');
+    assert.equal(searches, 1, 'the channel turns it on');
+    const web = draft.citations.filter((c: { kind: string }) => c.kind === 'web');
+    assert.deepEqual(web.map((c: { url: string }) => c.url), ['https://example.org/p-values'], 'only the channel’s sites are used');
+
+    await askAndWait('and once more, past the daily cap?');
+    assert.equal(searches, 1, 'past the cap, answers use the course material only');
+
+    await ok(admin, 'PATCH', `/channels/${questions}`, { webSearch: 'off', webDailyLimit: 0 });
+    await askAndWait('off again?');
+    assert.equal(searches, 1);
+    await ok(admin, 'PATCH', `/channels/${questions}`, { webSearch: 'default', webDomains: [] });
+  } finally {
+    searx.close();
+  }
+});

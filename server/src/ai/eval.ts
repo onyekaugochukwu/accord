@@ -112,13 +112,17 @@ export function listEvals(workspaceId: string) {
               (SELECT status FROM ai_eval_runs r WHERE r.eval_id=e.id ORDER BY r.created_at DESC LIMIT 1) AS last_status,
               (SELECT created_at FROM ai_eval_runs r WHERE r.eval_id=e.id ORDER BY r.created_at DESC LIMIT 1) AS last_run_at
        FROM ai_evals e LEFT JOIN users u ON u.id=e.created_by
-       WHERE e.workspace_id=? ORDER BY e.created_at DESC`,
+       WHERE e.workspace_id=? ORDER BY e.created_at`,
     )
     .all(workspaceId) as unknown as {
     id: string;
     question: string;
     expected_keywords: string;
     tags: string;
+    expected_sources: string;
+    note: string;
+    source_message_id: string | null;
+    last_retrieval: string | null;
     created_by_name: string | null;
     last_score: number | null;
     last_status: string | null;
@@ -129,6 +133,10 @@ export function listEvals(workspaceId: string) {
     question: row.question,
     expectedKeywords: safeJson<string[]>(row.expected_keywords, []),
     tags: safeJson<string[]>(row.tags, []),
+    expectedSources: safeJson<unknown[]>(row.expected_sources, []),
+    note: row.note,
+    sourceMessageId: row.source_message_id,
+    lastRetrieval: row.last_retrieval ? safeJson<unknown>(row.last_retrieval, null) : null,
     createdBy: row.created_by_name,
     lastScore: row.last_score,
     lastStatus: row.last_status,

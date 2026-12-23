@@ -1849,6 +1849,100 @@ Object.assign(ar, {
   "pair.cancelled": "(أُلغي)",
 });
 
+Object.assign(en, {
+  "message.addToTestSet": "Add to AI test set",
+  "message.testSetHelp": "Adds this question to the retrieval test set (Settings → AI evaluation), where you choose the course material it should be answered from.",
+  "message.testSetAdded": "Added to the AI test set. Choose its expected source in Settings → AI evaluation.",
+  "message.testSetAlready": "This question is already in the AI test set.",
+});
+Object.assign(es, {
+  "message.addToTestSet": "Añadir al conjunto de prueba de IA",
+  "message.testSetHelp": "Añade esta pregunta al conjunto de prueba (Configuración → Evaluación de IA), donde eliges el material del curso del que debería responderse.",
+  "message.testSetAdded": "Añadida al conjunto de prueba. Elige su fuente esperada en Configuración → Evaluación de IA.",
+  "message.testSetAlready": "Esta pregunta ya está en el conjunto de prueba.",
+});
+Object.assign(fr, {
+  "message.addToTestSet": "Ajouter au jeu de test IA",
+  "message.testSetHelp": "Ajoute cette question au jeu de test (Paramètres → Évaluation IA), où vous choisissez le support de cours qui doit y répondre.",
+  "message.testSetAdded": "Ajoutée au jeu de test. Choisissez sa source attendue dans Paramètres → Évaluation IA.",
+  "message.testSetAlready": "Cette question est déjà dans le jeu de test.",
+});
+Object.assign(ar, {
+  "message.addToTestSet": "إضافة إلى مجموعة اختبار الذكاء الاصطناعي",
+  "message.testSetHelp": "تضيف هذا السؤال إلى مجموعة الاختبار (الإعدادات ← تقييم الذكاء الاصطناعي)، حيث تختار مادة المقرر التي يجب أن يُجاب منها.",
+  "message.testSetAdded": "أُضيف إلى مجموعة الاختبار. اختر مصدره المتوقع في الإعدادات ← تقييم الذكاء الاصطناعي.",
+  "message.testSetAlready": "هذا السؤال موجود بالفعل في مجموعة الاختبار.",
+});
+
+Object.assign(en, {
+  "web.title": "Web search for AI answers",
+  "web.defaultOn": "Workspace default (on)",
+  "web.defaultOff": "Workspace default (off)",
+  "web.off": "Off: course material only",
+  "web.on": "On",
+  "web.channelHelp": "Whether answers in this channel may also use web results, besides the course material.",
+  "web.tutorHelp": "Whether the AI tutor may also use web results. Off keeps it to the course material.",
+  "web.noProvider": "No web search service is set up (Settings → AI providers), so nothing is searched on the web.",
+  "web.sites": "Only these websites (one per line; empty = all allowed sites)",
+  "web.sitesHelp": "Leave empty to allow any website.",
+  "web.sitesNarrow": "The workspace allows only: {sites}. Sites here must be among those.",
+  "web.sitesOutside": "Not allowed by the workspace, so they will be skipped: {sites}",
+  "web.capChannel": "Most web searches per day in this channel",
+  "web.capTutor": "Most web searches per student per day",
+  "web.capHelp": "0 means no cap. Past the cap, answers use the course material only until the next day.",
+});
+Object.assign(es, {
+  "web.title": "Búsqueda web en las respuestas de la IA",
+  "web.defaultOn": "Predeterminado del espacio (activada)",
+  "web.defaultOff": "Predeterminado del espacio (desactivada)",
+  "web.off": "Desactivada: solo material del curso",
+  "web.on": "Activada",
+  "web.channelHelp": "Si las respuestas de este canal pueden usar también resultados de la web, además del material del curso.",
+  "web.tutorHelp": "Si el tutor de IA puede usar también resultados de la web. Desactivada lo limita al material del curso.",
+  "web.noProvider": "No hay ningún servicio de búsqueda web configurado (Configuración → Proveedores de IA), así que no se busca en la web.",
+  "web.sites": "Solo estos sitios web (uno por línea; vacío = todos los permitidos)",
+  "web.sitesHelp": "Déjalo vacío para permitir cualquier sitio.",
+  "web.sitesNarrow": "El espacio solo permite: {sites}. Los sitios de aquí deben estar entre ellos.",
+  "web.sitesOutside": "No permitidos por el espacio, se omitirán: {sites}",
+  "web.capChannel": "Máximo de búsquedas web al día en este canal",
+  "web.capTutor": "Máximo de búsquedas web por estudiante al día",
+  "web.capHelp": "0 significa sin límite. Pasado el límite, las respuestas usan solo el material del curso hasta el día siguiente.",
+});
+Object.assign(fr, {
+  "web.title": "Recherche web pour les réponses de l’IA",
+  "web.defaultOn": "Par défaut de l’espace (activée)",
+  "web.defaultOff": "Par défaut de l’espace (désactivée)",
+  "web.off": "Désactivée : support de cours uniquement",
+  "web.on": "Activée",
+  "web.channelHelp": "Si les réponses de ce canal peuvent aussi utiliser des résultats du web, en plus du support de cours.",
+  "web.tutorHelp": "Si le tuteur IA peut aussi utiliser des résultats du web. Désactivée le limite au support de cours.",
+  "web.noProvider": "Aucun service de recherche web n’est configuré (Paramètres → Fournisseurs IA) : rien n’est recherché sur le web.",
+  "web.sites": "Uniquement ces sites (un par ligne ; vide = tous les sites autorisés)",
+  "web.sitesHelp": "Laissez vide pour autoriser tous les sites.",
+  "web.sitesNarrow": "L’espace n’autorise que : {sites}. Les sites ici doivent en faire partie.",
+  "web.sitesOutside": "Non autorisés par l’espace, ils seront ignorés : {sites}",
+  "web.capChannel": "Nombre maximal de recherches web par jour dans ce canal",
+  "web.capTutor": "Nombre maximal de recherches web par étudiant et par jour",
+  "web.capHelp": "0 signifie sans limite. Au-delà, les réponses n’utilisent que le support de cours jusqu’au lendemain.",
+});
+Object.assign(ar, {
+  "web.title": "البحث على الويب لإجابات الذكاء الاصطناعي",
+  "web.defaultOn": "الافتراضي لمساحة العمل (مفعّل)",
+  "web.defaultOff": "الافتراضي لمساحة العمل (متوقف)",
+  "web.off": "متوقف: مادة المقرر فقط",
+  "web.on": "مفعّل",
+  "web.channelHelp": "ما إذا كان يمكن لإجابات هذه القناة استخدام نتائج الويب أيضًا إلى جانب مادة المقرر.",
+  "web.tutorHelp": "ما إذا كان يمكن للمعلم الذكي استخدام نتائج الويب. الإيقاف يحصره في مادة المقرر.",
+  "web.noProvider": "لا توجد خدمة بحث ويب مُعدّة (الإعدادات ← مزوّدو الذكاء الاصطناعي)، لذا لا يُبحث في الويب.",
+  "web.sites": "هذه المواقع فقط (موقع في كل سطر؛ فارغ = كل المواقع المسموح بها)",
+  "web.sitesHelp": "اتركه فارغًا للسماح بأي موقع.",
+  "web.sitesNarrow": "تسمح مساحة العمل فقط بـ: {sites}. يجب أن تكون المواقع هنا من بينها.",
+  "web.sitesOutside": "غير مسموح بها في مساحة العمل، لذا ستُتجاهل: {sites}",
+  "web.capChannel": "الحد الأقصى لعمليات البحث على الويب يوميًا في هذه القناة",
+  "web.capTutor": "الحد الأقصى لعمليات البحث على الويب لكل طالب يوميًا",
+  "web.capHelp": "0 يعني بلا حد. بعد بلوغ الحد، تستخدم الإجابات مادة المقرر فقط حتى اليوم التالي.",
+});
+
 const dictionaries: Record<Locale, Dictionary> = { en, es, fr, ar };
 
 export function hasStoredLocale(): boolean {

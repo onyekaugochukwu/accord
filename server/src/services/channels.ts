@@ -14,6 +14,9 @@ export interface ChannelListItem {
   isPrivate: boolean;
   groupIds: string[];
   kbScopes: string[];
+  webSearch: 'default' | 'off' | 'on';
+  webDomains: string[];
+  webDailyLimit: number;
   createdBy: string | null;
   createdAt: number;
   starred: boolean;
@@ -81,6 +84,7 @@ export function listChannelsForUser(workspaceId: string, userId: string): Channe
       isPrivate: Boolean(channel.is_private),
       groupIds: channelGroupIds(channel.id),
       kbScopes: safeJson<string[]>(channel.kb_scopes, []),
+      ...webRulesView(channel),
       createdBy: channel.created_by,
       createdAt: channel.created_at,
       starred: Boolean(pref?.starred),
@@ -140,4 +144,13 @@ export function workspaceMembers(workspaceId: string, forAdmin: boolean) {
     mfaEnabled: Boolean(row.totp_enabled),
     emailVerified: Boolean(row.email_verified),
   }));
+}
+
+/** A channel's web search rules, as the app shows them. */
+export function webRulesView(channel: Pick<ChannelRow, 'web_search' | 'web_domains' | 'web_daily_limit'>) {
+  return {
+    webSearch: channel.web_search === 'on' || channel.web_search === 'off' ? channel.web_search : ('default' as const),
+    webDomains: safeJson<string[]>(channel.web_domains, []),
+    webDailyLimit: channel.web_daily_limit | 0,
+  };
 }

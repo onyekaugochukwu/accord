@@ -105,3 +105,51 @@ export async function webSearch(config: ProviderConfig, query: string): Promise<
     return [];
   }
 }
+
+/* ---------------- rules per channel and for the tutor ---------------- */
+
+export type WebSearchMode = 'default' | 'off' | 'on';
+
+export interface WebSearchRules {
+  /** 'default' follows the workspace's search setting; 'off' never searches; 'on' searches even if the workspace default is off. */
+  mode: WebSearchMode;
+  /** Sites this channel (or the tutor) may use. They narrow the workspace's list; they can't add to it. */
+  domains: string[];
+  /** Most web searches per day: for a channel, all its answers together; for the tutor, each student's. 0 = no cap. */
+  dailyLimit: number;
+}
+
+export function cleanDomains(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out = value
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/^www\./, ''))
+    .filter((v) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(v));
+  return [...new Set(out)].slice(0, 30);
+}
+
+/**
+ * The search set-up one answer may use, or null with the reason it may not. The workspace's search
+ * provider must exist either way; the rules only decide whether and where it is used.
+ */
+export function webSearchFor(
+  base: ProviderConfig | null,
+  rules: WebSearchRules,
+  searchesToday: number,
+): { config: ProviderConfig | null; reason: 'no-provider' | 'off' | 'limit' | 'no-common-site' | null } {
+  if (!base) return { config: null, reason: 'no-provider' };
+  const workspaceOn = base.extra.enabled !== false;
+  const on = rules.mode === 'on' || (rules.mode === 'default' && workspaceOn);
+  if (!on) return { config: null, reason: 'off' };
+  if (rules.dailyLimit > 0 && searchesToday >= rules.dailyLimit) return { config: null, reason: 'limit' };
+  const workspaceSites = allowlistFrom(base);
+  let allowlist = workspaceSites;
+  if (rules.domains.length) {
+    allowlist = workspaceSites.length
+      ? rules.domains.filter((d) => workspaceSites.some((w) => d === w || d.endsWith(`.${w}`)))
+      : rules.domains;
+    // Every site the channel named is outside the workspace's list: searching would ignore the channel's rule.
+    if (!allowlist.length) return { config: null, reason: 'no-common-site' };
+  }
+  return { config: { ...base, extra: { ...base.extra, enabled: true, allowlist } }, reason: null };
+}

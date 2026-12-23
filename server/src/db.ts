@@ -603,6 +603,32 @@ addColumn('messages', 'anonymous', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('ai_drafts', 'prompt_version', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('messages', 'question_resolved_at', 'INTEGER');
 addColumn('messages', 'question_resolved_by', 'TEXT');
+// Retrieval test set: where each question's answer should come from, and the latest check.
+addColumn('ai_evals', 'expected_sources', "TEXT NOT NULL DEFAULT '[]'");
+addColumn('ai_evals', 'note', "TEXT NOT NULL DEFAULT ''");
+addColumn('ai_evals', 'source_message_id', 'TEXT');
+addColumn('ai_evals', 'last_retrieval', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS ai_eval_batches (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  created_by TEXT,
+  summary TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_ai_eval_batches_workspace ON ai_eval_batches(workspace_id, created_at)');
+// Web search rules per channel: 'default' follows the workspace, 'off' never searches, 'on' searches
+// even when the workspace default is off. Allowed sites narrow the workspace list; 0 = no daily cap.
+addColumn('channels', 'web_search', "TEXT NOT NULL DEFAULT 'default'");
+addColumn('channels', 'web_domains', "TEXT NOT NULL DEFAULT '[]'");
+addColumn('channels', 'web_daily_limit', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`CREATE TABLE IF NOT EXISTS web_search_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  user_id TEXT,
+  created_at INTEGER NOT NULL
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_web_search_log ON web_search_log(channel_id, created_at)');
 addColumn('kb_documents', 'version', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('kb_documents', 'sync_enabled', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('kb_documents', 'sync_interval_hours', 'INTEGER NOT NULL DEFAULT 24');
@@ -690,6 +716,9 @@ export interface ChannelRow {
   is_announcements: number;
   is_private: number;
   kb_scopes: string;
+  web_search: 'default' | 'off' | 'on';
+  web_domains: string;
+  web_daily_limit: number;
   dm_key: string | null;
   created_by: string | null;
   created_at: number;

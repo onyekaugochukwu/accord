@@ -3,6 +3,7 @@ import type { Channel, Group, User } from '../types';
 import { api, errorMessage } from '../lib/api';
 import { Avatar } from './Avatar';
 import { Modal } from './Modal';
+import { WebSearchRules, type WebSearchRulesValue } from './WebSearchRules';
 import { useI18n } from '../i18n';
 
 export function TagPicker({
@@ -340,6 +341,7 @@ export function ChannelSettingsModal({
   const [isPrivate, setIsPrivate] = useState(channel.isPrivate);
   const [groupIds, setGroupIds] = useState<string[]>(channel.groupIds);
   const [scopes, setScopes] = useState<string[]>(channel.kbScopes);
+  const [web, setWeb] = useState<WebSearchRulesValue>({ mode: channel.webSearch ?? 'default', domains: channel.webDomains ?? [], dailyLimit: channel.webDailyLimit ?? 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const tags = useKbTags(true);
@@ -352,7 +354,16 @@ export function ChannelSettingsModal({
     try {
       const result = await api<{ channel: Partial<Channel> }>(`/channels/${channel.id}`, {
         method: 'PATCH',
-        body: { topic, isQuestions, isAnnouncements, isPrivate, groupIds, kbScopes: scopes, aiAutoPublish: isQuestions && aiAutoPublish },
+        body: {
+          topic,
+          isQuestions,
+          isAnnouncements,
+          isPrivate,
+          groupIds,
+          kbScopes: scopes,
+          aiAutoPublish: isQuestions && aiAutoPublish,
+          ...(isQuestions ? { webSearch: web.mode, webDomains: web.domains, webDailyLimit: web.dailyLimit } : {}),
+        },
       });
       onSaved(result.channel);
     } catch (err) {
@@ -441,6 +452,7 @@ export function ChannelSettingsModal({
               <TagPicker knownTags={tags} selected={scopes} onChange={setScopes} />
             </div>
           ) : null}
+          {isQuestions ? <WebSearchRules kind="channel" value={web} onChange={setWeb} /> : null}
         </div>
         {error ? <div className="form-error">{error}</div> : null}
         <div className="form-actions">

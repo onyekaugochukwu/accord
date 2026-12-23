@@ -28,6 +28,9 @@ export interface Channel {
   isPrivate: boolean;
   groupIds: string[];
   kbScopes: string[];
+  webSearch?: 'default' | 'off' | 'on';
+  webDomains?: string[];
+  webDailyLimit?: number;
   createdBy: string | null;
   createdAt: number;
   starred: boolean;
@@ -415,11 +418,52 @@ export interface Group {
   channelIds: string[];
 }
 
+export interface ExpectedSource {
+  document: string[];
+  pages?: [number, number];
+  passage?: string;
+}
+
+export interface RetrievalResult {
+  k: number;
+  documentRank: number | null;
+  pageRank: number | null;
+  top: { title: string; page?: number }[];
+  checkedAt: number;
+}
+
+export interface RetrievalSummary {
+  checked: number;
+  skipped: number;
+  documentAt1: number;
+  documentAt3: number;
+  documentAtK: number;
+  pageAtK: number;
+  mrr: number;
+  k: number;
+  byNote: { note: string; checked: number; documentAtK: number }[];
+  missed: { id: string; question: string; top: RetrievalResult['top'] }[];
+}
+
+export interface RetrievalHistoryEntry {
+  at: number;
+  checked: number;
+  documentAt1: number;
+  documentAt3: number;
+  documentAtK: number;
+  pageAtK: number;
+  mrr: number;
+}
+
 export interface AiEval {
   id: string;
   question: string;
   expectedKeywords: string[];
   tags: string[];
+  expectedSources: ExpectedSource[];
+  note: string;
+  sourceMessageId: string | null;
+  lastRetrieval: RetrievalResult | null;
   createdBy: string | null;
   lastScore: number | null;
   lastStatus: string | null;
