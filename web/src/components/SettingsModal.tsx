@@ -26,6 +26,7 @@ import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { TutorTab } from './TutorSettings';
 import { EvalsTab } from './EvalsTab';
+import { isIos, isStandalone, openInstallGuide } from '../lib/install';
 
 type ProviderKind = 'chat' | 'chat_fallback' | 'embedding' | 'search';
 
@@ -2018,10 +2019,15 @@ function NotificationsSection({
             {pushState === 'denied'
               ? 'Browser permission denied'
               : pushState === 'unsupported'
-                ? 'Push not supported'
+                ? isIos() && !isStandalone() ? 'Add to Home Screen first' : 'Push not supported'
                 : 'Enable browser notifications'}
           </button>
         )}
+        {pushState === 'unsupported' && isIos() && !isStandalone() ? (
+          <button type="button" className="btn btn-ghost btn-small" onClick={openInstallGuide}>
+            How to add Accord to the Home Screen
+          </button>
+        ) : null}
         <button className="btn btn-primary btn-small" onClick={() => void save()} disabled={busy}>
           {busy ? 'Saving…' : 'Save notification preferences'}
         </button>

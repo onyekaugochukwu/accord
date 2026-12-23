@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api, errorMessage } from '../lib/api';
 import { anyTopicOn, currentPushState, subscribeToPush, turnOnTopics, type Delivery, type PushState } from '../lib/notify';
+import { isIos, isStandalone, openInstallGuide } from '../lib/install';
 import type { NotificationPreferences, User } from '../types';
 import { Icon } from './Icon';
 
@@ -37,7 +38,8 @@ export function NotificationPrompt({ me, emailAvailable }: { me: User; emailAvai
     }
   }
 
-  if (!prefs || (!emailAvailable && push === 'unsupported')) return null;
+  const iphoneNeedsInstall = push === 'unsupported' && isIos() && !isStandalone();
+  if (!prefs || (!emailAvailable && push === 'unsupported' && !iphoneNeedsInstall)) return null;
   const choice = (by: Delivery, on: boolean) =>
     on ? (
       <span className="notify-on" key={by}>
@@ -59,6 +61,12 @@ export function NotificationPrompt({ me, emailAvailable }: { me: User; emailAvai
         {push === 'on' || push === 'off' ? choice('push', push === 'on' && anyTopicOn(prefs, 'push')) : null}
       </div>
       {push === 'denied' ? <p className="muted small">{t('notify.denied')}</p> : null}
+      {iphoneNeedsInstall ? (
+        <p className="muted small">
+          {t('install.notifyIos')}{' '}
+          <button type="button" className="link-btn" onClick={openInstallGuide}>{t('install.showHow')}</button>
+        </p>
+      ) : null}
       {error ? <div className="form-error">{error}</div> : null}
     </section>
   );

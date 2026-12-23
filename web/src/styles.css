@@ -1127,6 +1127,7 @@ html[data-theme="dark"] body { background: #101317; color: var(--text); }
 html[data-theme="dark"] .main,
 html[data-theme="dark"] .thread-panel,
 html[data-theme="dark"] .modal,
+html[data-theme="dark"] .install-card,
 html[data-theme="dark"] .settings-content,
 html[data-theme="dark"] .auth-page,
 html[data-theme="dark"] .boot-card {
@@ -1500,3 +1501,16 @@ button.members { border: 0; background: none; cursor: pointer; font-family: inhe
 .members-row:hover { background: var(--hover); }
 .members-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .members-access { white-space: nowrap; }
+
+/* install Accord */
+.install-card {
+  position: fixed; z-index: 60; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: 420px; margin: 0 auto; background: #fff; border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 40px #0003; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45;
+}
+.install-card-head { display: flex; align-items: center; gap: 9px; }
+.install-card-head strong { flex: 1; font-size: 14px; }
+.install-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); display: inline-flex; align-items: center; justify-content: center; }
+.install-card-actions { display: flex; gap: 8px; }
+.install-steps { margin: 4px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.share-glyph { vertical-align: -4px; color: var(--blue); }
