@@ -4,6 +4,7 @@ import { splitText } from './search.js';
 import { embedTexts, getProviderConfig } from './ai/providers.js';
 import { audit } from './audit.js';
 import { HttpError, now } from './util.js';
+import { scheduleBackfill } from './embedding-backfill.js';
 
 export async function syncUrlDocument(documentId: string, workspaceId: string) {
   const document = db
@@ -40,7 +41,9 @@ export async function syncUrlDocument(documentId: string, workspaceId: string) {
   let embedded = 0;
   let warning: string | undefined;
   const embeddingConfig = getProviderConfig(workspaceId, 'embedding');
-  if (embeddingConfig?.model) {
+  if (embeddingConfig?.provider === 'builtin') {
+    scheduleBackfill(workspaceId);
+  } else if (embeddingConfig?.model) {
     try {
       const rows = db
         .prepare('SELECT id,text FROM kb_chunks WHERE document_id=? ORDER BY ord')

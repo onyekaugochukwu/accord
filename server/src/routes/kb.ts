@@ -11,6 +11,7 @@ import { claimableFile } from '../files.js';
 import { syncUrlDocument } from '../kb-sync.js';
 import { citationLabel, hybridSearch } from '../search.js';
 import { HttpError, normalizeTags, snippet, now } from '../util.js';
+import { scheduleBackfill } from '../embedding-backfill.js';
 
 export const kbRouter = Router();
 kbRouter.use(requireAuth, requireReviewer);
@@ -267,6 +268,13 @@ kbRouter.post(
     const embeddingConfig = getProviderConfig(workspace.id, 'embedding');
     if (!embeddingConfig?.model) {
       throw new HttpError(400, 'Configure an embedding provider before re-indexing');
+    }
+    if (embeddingConfig.provider === 'builtin') {
+      db.prepare('UPDATE kb_chunks SET embedding=NULL, dim=NULL, embedding_model=NULL WHERE document_id=?').run(documentId);
+      scheduleBackfill(workspace.id);
+      audit({ workspaceId: workspace.id, actorId: admin.id, action: 'kb.reindex', targetType: 'kb_document', targetId: documentId, detail: { chunks: chunks.length, model: embeddingConfig.model, background: true } });
+      res.json({ ok: true, embedded: 0, queued: chunks.length });
+      return;
     }
     const batchSize = 32;
     const update = db.prepare(

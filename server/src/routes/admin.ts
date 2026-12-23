@@ -45,6 +45,8 @@ import { offsiteStatus, runOffsiteBackup } from '../offsite.js';
 import { runRetentionCleanup } from '../retention.js';
 import { listEvals, runEval } from '../ai/eval.js';
 import { checkAllRetrieval, cleanExpected, retrievalHistory } from '../ai/retrieval-check.js';
+import { scheduleBackfill, embeddingStatus } from '../embedding-backfill.js';
+import { BUILTIN_MODEL } from '../ai/local-embed.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -1023,7 +1025,7 @@ const chatProviders = [
   'ollama', 'lmstudio', 'vllm', 'custom', 'mock',
 ] as const;
 const embeddingProviders = [
-  'openai', 'deepseek', 'openrouter', 'groq', 'together', 'mistral', 'ollama',
+  'builtin', 'off', 'openai', 'deepseek', 'openrouter', 'groq', 'together', 'mistral', 'ollama',
   'lmstudio', 'vllm', 'custom', 'mock',
 ] as const;
 const searchProviders = ['tavily', 'brave', 'searxng'] as const;
@@ -1046,6 +1048,10 @@ function assertProviderKind(kind: ProviderKind, provider: string): void {
     throw new HttpError(400, `Provider "${provider}" cannot be used for ${kind}`);
   }
 }
+
+adminRouter.get('/embeddings/status', (_req, res) => {
+  res.json(embeddingStatus(getWorkspace()!.id));
+});
 
 adminRouter.get('/providers', (_req, res) => {
   const workspace = getWorkspace()!;
@@ -1071,12 +1077,14 @@ adminRouter.put(
     const kind = providerKind(param(req, 'kind'));
     const input = parse(providerSchema, req.body);
     assertProviderKind(kind, input.provider);
-    if (input.provider !== 'mock' && kind !== 'search' && !input.baseUrl) {
+    const local = input.provider === 'builtin' || input.provider === 'off';
+    if (input.provider !== 'mock' && kind !== 'search' && !local && !input.baseUrl) {
       throw new HttpError(400, 'Base URL is required');
     }
-    if (kind !== 'search' && !input.model && input.provider !== 'mock') {
+    if (kind !== 'search' && !input.model && input.provider !== 'mock' && !local) {
       throw new HttpError(400, 'Model ID is required');
     }
+    if (local) { input.baseUrl = ''; input.model = input.provider === 'builtin' ? BUILTIN_MODEL : ''; input.apiKey = ''; }
     const workspace = getWorkspace()!;
     const summary = saveProviderConfig(workspace.id, kind, {
       provider: input.provider,
@@ -1096,6 +1104,7 @@ adminRouter.put(
     if (kind === 'chat' || kind === 'chat_fallback' || kind === 'embedding') {
       emitToAdmins(workspace.id, 'providers:update', { kind });
     }
+    if (kind === 'embedding') scheduleBackfill(workspace.id);   // embed what the new model hasn't seen yet
     res.json({ config: summary });
   }),
 );

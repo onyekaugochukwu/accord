@@ -79,8 +79,35 @@ export const STOPWORDS = new Set([
   'their', 'here', 'also', 'just', 'some', 'such', 'only', 'very', 'more', 'most', 'other',
 ]);
 
+// Notation that keyword search can't see once symbols are dropped ("0!", "P(A|B)", "x̄"), as the words
+// course material uses for it. General statistics notation, not tuned to any one course.
+const NOTATION: [RegExp, string][] = [
+  [/\b\d+\s*!|\b[a-z]\s*!(?!=)|\bn\s*!/i, 'factorial'],
+  [/\bp\s*\(\s*[a-z][^()|]*\|[^()]*\)/i, 'conditional probability given'],
+  [/\bp\s*\(\s*[a-z]\s*(∩|\band\b)\s*[a-z]\s*\)/i, 'intersection joint probability'],
+  [/\bp\s*\(\s*[a-z]\s*(∪|\bor\b)\s*[a-z]\s*\)/i, 'union addition rule'],
+  [/\bp\s*\(\s*z\s*[<>≤≥=]/i, 'standard normal area'],
+  [/\b[zt][\s-]?(table|score|value|statistic)s?\b/i, 'standard normal'],
+  [/\bat least one\b/i, 'complement'],
+  [/x̄|\bx[\s-]?bar\b/i, 'sample mean'],
+  [/μ/, 'population mean'],
+  [/σ²|σ\^2|\bsigma squared\b/i, 'variance'],
+  [/σ/, 'standard deviation'],
+  [/\b[np]\s*[cp]\s*r\b|\bc\s*\(\s*n\s*,\s*[rk]\s*\)|\(\s*n\s+choose\s+[rk]\s*\)/i, 'combinations permutations'],
+  [/\bh[0₀]\b|\bh_?0\b/i, 'null hypothesis'],
+  [/\bh[1a₁]\b|\bh_?[1a]\b/i, 'alternative hypothesis'],
+  [/\br²|\br\^2|\br[\s-]squared\b/i, 'coefficient determination'],
+];
+
+/** Words for the notation in a question (empty when it has none). */
+export function notationTerms(question: string): string[] {
+  const out: string[] = [];
+  for (const [pattern, words] of NOTATION) if (pattern.test(question)) out.push(...words.split(' '));
+  return out;
+}
+
 export function ftsTerms(question: string): string[] {
-  const tokens = question.toLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) ?? [];
+  const tokens = [...notationTerms(question), ...(question.toLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) ?? [])];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const token of tokens) {

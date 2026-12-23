@@ -3,6 +3,9 @@ import { embedTexts, type ProviderConfig } from './ai/providers.js';
 import { markFileAttached, sweepStoredFiles } from './files.js';
 import { splitText } from './search.js';
 import { HttpError, newId, normalizeTags, now, safeJson } from './util.js';
+import { scheduleBackfill } from './embedding-backfill.js';
+const workspaceIdOf = (documentId: string) => (db.prepare('SELECT workspace_id FROM kb_documents WHERE id=?').get(documentId) as { workspace_id: string }).workspace_id;
+
 
 export interface KbChunkInput {
   text: string;
@@ -105,7 +108,9 @@ export async function createKbDocument(
 
   let embedded = 0;
   let warning: string | undefined;
-  if (embeddingConfig?.model) {
+  if (embeddingConfig?.provider === 'builtin') {
+    scheduleBackfill(workspaceIdOf(id));    // the built-in model runs on this server's CPU: don't make the upload wait
+  } else if (embeddingConfig?.model) {
     try {
       const batchSize = 32;
       const update = db.prepare(
