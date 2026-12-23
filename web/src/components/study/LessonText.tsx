@@ -92,8 +92,12 @@ export function LessonText({ text, versionId }: { text: string; versionId: strin
     if (image) {
       if (image[1]!.trim()) plain.push(image[1]!);
       flush();
+      const src = `/api/study/assets/${versionId}?path=${encodeURIComponent(image[3]!)}`;
+      // Tapping a picture opens it full size, so wide screenshots can be zoomed on a phone.
       add((key) => (
-        <img key={key} src={`/api/study/assets/${versionId}?path=${encodeURIComponent(image[3]!)}`} alt={image[2]} />
+        <a key={key} className="lesson-picture" href={src} target="_blank" rel="noopener" title="Open full size">
+          <img src={src} alt={image[2]} loading="lazy" />
+        </a>
       ));
       // Whatever follows on the same line can hold another picture.
       if (image[4]!.trim()) lines.splice(index + 1, 0, image[4]!);
