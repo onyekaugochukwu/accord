@@ -1,6 +1,6 @@
 import { db, type ChannelRow, type UserRow } from '../db.js';
 import { safeJson } from '../util.js';
-import { canAccessChannel, channelGroupIds } from '../access.js';
+import { canAccessChannel, channelGroupIds, channelMemberIds } from '../access.js';
 
 export interface ChannelListItem {
   id: string;
@@ -24,6 +24,7 @@ export interface ChannelListItem {
   canInvite: boolean;
   unread: number;
   memberIds: string[];
+  memberCount: number;
   displayName: string;
   avatar: string | null;
 }
@@ -94,6 +95,7 @@ export function listChannelsForUser(workspaceId: string, userId: string): Channe
         (Boolean(member?.can_invite) || channel.created_by === userId),
       unread: Number(unreadRow.total) || 0,
       memberIds,
+      memberCount: channel.type === 'dm' ? memberIds.length : channelMemberIds(channel).length,
       displayName,
       avatar,
     });

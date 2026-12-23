@@ -771,7 +771,7 @@ a:hover { text-decoration: underline; }
   .chan-title { min-width: 0; }
   .chan-title > span:not(.private-badge) { overflow: hidden; text-overflow: ellipsis; }
   .chan-title .private-badge { font-size: 0; gap: 0; flex: none; }
-  .chan-head .members { display: none; }
+  .chan-head .members .members-count { display: none; }
   .msg-actions { right: 8px; }
   .toast-stack { left: 12px; right: 12px; top: 58px; width: auto; transform: none; }
 }
@@ -1490,3 +1490,13 @@ html[data-theme="dark"] .eval-badge.bad { background: #43161f; color: #ff9fb4; }
 .web-rules-more { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 6px; }
 .web-rules textarea { font: inherit; font-size: 13px; }
 @media (max-width: 620px) { .web-rules-more { grid-template-columns: 1fr; } }
+
+/* channel members */
+button.members { border: 0; background: none; cursor: pointer; font-family: inherit; }
+.members-privacy { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; line-height: 1.4; }
+.members-search { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; outline: none; }
+.members-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: min(60vh, 520px); overflow: auto; }
+.members-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-radius: 6px; }
+.members-row:hover { background: var(--hover); }
+.members-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.members-access { white-space: nowrap; }
