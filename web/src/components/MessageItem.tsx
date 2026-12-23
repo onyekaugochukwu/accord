@@ -109,6 +109,16 @@ export function MessageItem({
     };
   }, [menuOpen]);
 
+  async function addToTestSet() {
+    setMenuOpen(false);
+    try {
+      const result = await api<{ existed: boolean }>('/admin/evals/from-message', { body: { messageId: message.id } });
+      onNotice(result.existed ? t('message.testSetAlready') : t('message.testSetAdded'), result.existed ? 'info' : 'success');
+    } catch (error) {
+      onNotice(errorMessage(error), 'warn');
+    }
+  }
+
   async function copyText() {
     setMenuOpen(false);
     try {
@@ -446,6 +456,11 @@ export function MessageItem({
                 {(me.role === 'admin' || me.canReview) ? (
                   <button onClick={() => void togglePin()}>
                     <Icon name="pin" size={15} /> {pinned ? t('message.unpinMessage') : t('message.pinMessage')}
+                  </button>
+                ) : null}
+                {me.role === 'admin' && !isAIResponse && message.body.trim() && message.kind !== 'system' ? (
+                  <button onClick={() => void addToTestSet()} title={t('message.testSetHelp')}>
+                    <Icon name="check" size={15} /> {t('message.addToTestSet')}
                   </button>
                 ) : null}
                 <button onClick={() => void copyText()}>

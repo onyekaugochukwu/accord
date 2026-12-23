@@ -11,6 +11,7 @@ import { addApprovedAnswerToKb } from '../kb.js';
 import { insertMessage, questionStage } from '../services/messages.js';
 import { chatCompleteWithFallback, embedOne, getProviderConfig, type ChatMessage } from './providers.js';
 import { webSearch } from './websearch.js';
+import { channelWebRules, webSearchForAnswer } from './web-rules.js';
 
 export interface DraftRow {
   id: string;
@@ -434,11 +435,9 @@ export async function generateDraft(draftId: string): Promise<void> {
       topK: 8,
     });
 
-    const searchConfig = getProviderConfig(workspace.id, 'search');
-    const web =
-      searchConfig && searchConfig.extra.enabled !== false
-        ? await webSearch(searchConfig, promptQuestion)
-        : [];
+    // The channel's web search rules (on, off or the workspace default; which sites; a daily cap).
+    const searchConfig = webSearchForAnswer(workspace.id, channel.id, draft.requested_by, channelWebRules(channel));
+    const web = searchConfig ? await webSearch(searchConfig, promptQuestion) : [];
 
     const { citations, context } = sourceList(chunks, web);
     const rawContext = context

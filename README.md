@@ -309,6 +309,20 @@ Semantic search and similarity reuse need a separate embedding model. Without on
 ### Web search (optional)
 Enable Tavily, Brave, or SearXNG; results are added as cited context. Use the domain allowlist to prioritize trusted documentation. The connection test runs a real query.
 
+Each AI question channel (**Channel settings → Web search for AI answers**) and the AI tutor (**Settings → AI tutor**) have their own rules:
+- **Workspace default** follows the search service's on/off switch; **Off** keeps answers to the course material; **On** searches even when the workspace default is off. The tutor is off unless you turn it on.
+- **Only these websites** narrows the workspace's allowed sites for that channel or the tutor. It can't add sites the workspace doesn't allow.
+- **Most web searches per day**: for a channel, all its answers together; for the tutor, each student. Past the cap, answers use the course material only until the 24 hours are up. 0 means no cap.
+
+### Checking the AI's sources (retrieval test set)
+**Settings → Evals** holds a test set: questions students ask, each with the course document (and pages, or the lesson in a published course pack) its answer should come from. **Check all** runs the same search real answers use, with no AI model (so it's quick and free), and reports:
+- how often the expected source is among the 8 passages the AI reads, how often it comes from the right pages or lesson, and how often it ranks first, overall and per topic;
+- which questions missed, and what came up instead.
+
+Each full check is kept, so you can compare before and after adding or replacing course files, tagging documents, or changing the embedding model. **Ask the AI** on one question writes a full answer and checks it for expected words. Test sets import and export as JSON (`accord-retrieval-tests@1`). To collect real questions, admins can use **Add to AI test set** on any student message in the chat, then choose where its answer should come from.
+
+A document is matched by title: a phrase matches whole words of the title (`hypothesis testing` matches `9. Hypothesis-testing.pdf`), and `=word` must be the whole title apart from a leading number. A passage phrase (`"passage": "What a p-value says"`) matches passages that contain it, such as one lesson of a published course pack.
+
 ### Testing without keys
 Choose **Mock (testing only)** for chat and embeddings. Mock chat returns a canned draft and mock embeddings use deterministic token hashing. This exercises the entire workflow; it is not a real model.
 

@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import { api, errorMessage } from '../lib/api';
 import { Avatar } from './Avatar';
 import { TagPicker, useKbTags } from './CreateModals';
+import { WebSearchRules, type WebSearchMode } from './WebSearchRules';
 
 interface Settings {
   enabled: boolean;
@@ -12,6 +13,9 @@ interface Settings {
   kbScopes: string[];
   dailyLimit: number;
   model: string;
+  webSearch: WebSearchMode;
+  webDomains: string[];
+  webDailyLimit: number;
 }
 
 const COLOURS = ['#1264a3,#0b4f80', '#7c5cff,#4c1d95', '#0f9d76,#06624a', '#e4572e,#9c2f12', '#d97706,#92400e', '#db2777,#9d174d'];
@@ -94,6 +98,11 @@ export function TutorTab({ onNotice, onSaved }: { onNotice: (text: string, kind?
         <TagPicker knownTags={tags} selected={settings.kbScopes} onChange={(kbScopes) => set({ kbScopes })} />
         <small className="muted">{t('tutor.materialHelp')}</small>
       </div>
+      <WebSearchRules
+        kind="tutor"
+        value={{ mode: settings.webSearch ?? 'off', domains: settings.webDomains ?? [], dailyLimit: settings.webDailyLimit ?? 5 }}
+        onChange={(web) => set({ webSearch: web.mode, webDomains: web.domains, webDailyLimit: web.dailyLimit })}
+      />
       <div className="tutor-row">
         <label className="field">
           <span>{t('tutor.limit')}</span>

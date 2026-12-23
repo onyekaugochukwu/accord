@@ -548,4 +548,55 @@ describe('screens', { skip: chrome ? false : 'Chrome was not found; set CHROME_B
     await host.browserContext().close();
     await guest.browserContext().close();
   });
+
+  test('an admin imports the retrieval test set, checks it, and sets a channel’s web search rules', async () => {
+    const page = await open(laptop, '/', teacherCookie);
+    await page.locator('.chan-title').wait();
+    // Course material the questions should be answered from.
+    await api(teacherCookie, 'POST', '/kb/documents', {
+      title: '9. Hypothesis-testing.pdf',
+      sourceType: 'pdf',
+      chunks: [{ text: 'A p-value is the probability of results at least this extreme if the null hypothesis is true.', page: 12 }],
+    });
+    const file = join(dataDir, 'tests.json');
+    writeFileSync(file, JSON.stringify({
+      format: 'accord-retrieval-tests@1',
+      questions: [
+        { question: 'what does a p-value mean', expect: [{ document: ['hypothesis testing'], pages: [10, 18] }], module: 7, lesson: 'p-value' },
+        { question: 'how do I make a pivot table', expect: [{ document: ['pivot table'] }], module: 2, lesson: 'pivots' },
+      ],
+    }));
+    await page.locator('button.side-head-name').click();
+    await press(page, 'Evals', '.settings-nav button');
+    await see(page, 'Retrieval check');
+    const input = await page.$('.eval-summary input[type=file]');
+    await input.uploadFile(file);
+    await see(page, 'Added 2 questions');
+    await press(page, 'Check all');
+    await page.waitForFunction(() => document.querySelectorAll('.eval-meter').length === 4);
+    assert.equal(await page.$eval('.eval-meter strong', (n) => n.textContent), '50%');
+    await see(page, 'Found · #1');
+    await see(page, 'Not found in the top 8');
+    await look(page, 'laptop-evals');
+    await press(page, 'Not found (1)');
+    await page.waitForFunction(() => document.querySelectorAll('.eval-row').length === 1);
+    await page.keyboard.press('Escape');
+
+    // A search service that is off for the workspace, turned on for one channel and kept to one site.
+    await api(teacherCookie, 'PUT', '/admin/providers/search', { provider: 'searxng', baseUrl: 'http://127.0.0.1:9', extra: { enabled: false } });
+    await page.locator('.sidebar ::-p-text(questions)').click();
+    await page.locator(`button[title="Channel settings"]`).click();
+    await see(page, 'Web search for AI answers');
+    await see(page, 'Workspace default (off)');
+    await page.select('.web-rules select', 'on');
+    await type(page, '.web-rules textarea', 'https://www.openstax.org/books');
+    await type(page, '.web-cap input', '20');
+    await look(page, 'laptop-channel-web-search');
+    await press(page, 'Save changes');
+    await page.waitForFunction(() => !document.querySelector('.web-rules'));
+    const channel = (await api(teacherCookie, 'GET', '/channels')).channels.find((c) => c.name === 'questions');
+    assert.deepEqual([channel.webSearch, channel.webDomains, channel.webDailyLimit], ['on', ['openstax.org'], 20]);
+    await api(teacherCookie, 'PATCH', `/channels/${channel.id}`, { webSearch: 'default', webDomains: [], webDailyLimit: 0 });
+    await page.browserContext().close();
+  });
 });

@@ -8,7 +8,6 @@ import type {
   AnswerGap,
   QualityStats,
   Group,
-  AiEval,
   NotificationPreferences,
   SessionInfo,
   SsoSummary,
@@ -26,6 +25,7 @@ import QRCode from 'qrcode';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { TutorTab } from './TutorSettings';
+import { EvalsTab } from './EvalsTab';
 
 type ProviderKind = 'chat' | 'chat_fallback' | 'embedding' | 'search';
 
@@ -2363,147 +2363,6 @@ function QualityTab({ onJump }: { onJump: (channelId: string, messageId: string)
       <button className="btn btn-ghost btn-small" onClick={() => setRefreshKey((key) => key + 1)}>
         Refresh metrics
       </button>
-    </div>
-  );
-}
-
-function EvalsTab({ onNotice }: { onNotice: (text: string, kind?: 'info' | 'warn' | 'success') => void }) {
-  const [evals, setEvals] = useState<AiEval[]>([]);
-  const [question, setQuestion] = useState('');
-  const [keywords, setKeywords] = useState('');
-  const [tags, setTags] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [running, setRunning] = useState<string | null>(null);
-  const [result, setResult] = useState<{ question: string; score: number | null; hits: string[]; response: string } | null>(null);
-  const [error, setError] = useState('');
-
-  async function load() {
-    try {
-      const data = await api<{ evals: AiEval[] }>('/admin/evals');
-      setEvals(data.evals);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await api('/admin/evals', {
-        body: {
-          question,
-          expectedKeywords: keywords.split(',').map((value) => value.trim()).filter(Boolean),
-          tags: tags.split(',').map((value) => value.trim()).filter(Boolean),
-        },
-      });
-      setQuestion('');
-      setKeywords('');
-      setTags('');
-      await load();
-      onNotice('Evaluation added.', 'success');
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function run(evaluation: AiEval) {
-    setRunning(evaluation.id);
-    setError('');
-    try {
-      const data = await api<{ score: number | null; hits: string[]; response: string }>(
-        `/admin/evals/${evaluation.id}/run`,
-        { method: 'POST' },
-      );
-      setResult({ question: evaluation.question, ...data });
-      await load();
-    } catch (err) {
-      onNotice(errorMessage(err), 'warn');
-    } finally {
-      setRunning(null);
-    }
-  }
-
-  async function remove(evaluation: AiEval) {
-    if (!window.confirm('Delete this evaluation?')) return;
-    await api(`/admin/evals/${evaluation.id}`, { method: 'DELETE' }).catch(() => undefined);
-    await load();
-  }
-
-  return (
-    <div className="stack">
-      <div className="settings-intro">
-        <h3>AI evaluation</h3>
-        <p className="muted small">
-          Create golden questions with expected keywords, run them against the current knowledge base and provider,
-          and track keyword coverage. This is a lightweight regression check, not an automated grading system.
-        </p>
-      </div>
-      <form className="rules-box stack" onSubmit={create}>
-        <div className="form-grid">
-          <label className="field span-2">
-            <span>Question</span>
-            <input value={question} onChange={(event) => setQuestion(event.target.value)} required />
-          </label>
-          <label className="field">
-            <span>Expected keywords (comma-separated)</span>
-            <input value={keywords} onChange={(event) => setKeywords(event.target.value)} placeholder="deadline, March 14, late penalty" />
-          </label>
-          <label className="field">
-            <span>KB tag scopes</span>
-            <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="cohort-1" />
-          </label>
-        </div>
-        {error ? <div className="form-error">{error}</div> : null}
-        <div className="form-actions">
-          <button className="btn btn-primary btn-small" disabled={busy || !question.trim()}>
-            {busy ? 'Adding…' : 'Add evaluation'}
-          </button>
-        </div>
-      </form>
-
-      <div className="eval-list">
-        {evals.map((evaluation) => (
-          <div className="eval-row" key={evaluation.id}>
-            <div className="eval-main">
-              <strong>{evaluation.question}</strong>
-              <div className="muted small">
-                {evaluation.expectedKeywords.join(', ') || 'No keywords'}
-                {evaluation.tags.length ? ` · ${evaluation.tags.join(', ')}` : ''}
-              </div>
-              {evaluation.lastStatus ? (
-                <div className="muted small">
-                  Last run: {evaluation.lastStatus} · score {evaluation.lastScore ?? '—'}
-                </div>
-              ) : null}
-            </div>
-            <div className="group-actions">
-              <button className="btn btn-ghost btn-small" onClick={() => void run(evaluation)} disabled={running === evaluation.id}>
-                {running === evaluation.id ? 'Running…' : 'Run'}
-              </button>
-              <button className="icon-btn danger" onClick={() => void remove(evaluation)} title="Delete">
-                <Icon name="trash" size={15} />
-              </button>
-            </div>
-          </div>
-        ))}
-        {!evals.length ? <p className="muted small">No evaluations yet.</p> : null}
-      </div>
-
-      {result ? (
-        <div className="rules-box eval-result">
-          <h4>Last result · score {result.score ?? '—'}/100</h4>
-          <p className="muted small">Keyword hits: {result.hits.join(', ') || 'none'}</p>
-          <pre>{result.response}</pre>
-        </div>
-      ) : null}
     </div>
   );
 }

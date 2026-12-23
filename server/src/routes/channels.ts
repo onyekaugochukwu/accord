@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { cleanDomains } from '../ai/websearch.js';
 import type { AuthedRequest } from '../auth.js';
 import { requireAuth } from '../auth.js';
 import { canAccessChannel, channelMemberIds } from '../access.js';
@@ -14,7 +15,7 @@ import {
   syncChannelRooms,
 } from '../realtime.js';
 import { setLastRead } from '../services/messages.js';
-import { listChannelsForUser } from '../services/channels.js';
+import { listChannelsForUser, webRulesView } from '../services/channels.js';
 import { HttpError, newId, normalizeTags, now } from '../util.js';
 import { audit } from '../audit.js';
 
@@ -162,6 +163,9 @@ const updateChannelSchema = z.object({
   groupIds: z.array(z.string()).max(50).optional(),
   kbScopes: z.array(z.string()).max(12).optional(),
   aiAutoPublish: z.boolean().optional(),
+  webSearch: z.enum(['default', 'off', 'on']).optional(),
+  webDomains: z.array(z.string().max(200)).max(30).optional(),
+  webDailyLimit: z.number().int().min(0).max(10000).optional(),
 });
 
 channelRouter.patch(
@@ -218,6 +222,15 @@ channelRouter.patch(
       const bind = db.prepare('INSERT OR IGNORE INTO channel_groups (channel_id,group_id) VALUES (?,?)');
       for (const groupId of input.groupIds) bind.run(channel.id, groupId);
     }
+    if (input.webSearch !== undefined || input.webDomains !== undefined || input.webDailyLimit !== undefined) {
+      db.prepare('UPDATE channels SET web_search=?, web_domains=?, web_daily_limit=? WHERE id=?').run(
+        input.webSearch ?? channel.web_search,
+        input.webDomains !== undefined ? JSON.stringify(cleanDomains(input.webDomains)) : channel.web_domains,
+        input.webDailyLimit ?? channel.web_daily_limit,
+        channel.id,
+      );
+      audit({ workspaceId: channel.workspace_id, actorId: req2.user!.id, action: 'channel.web_search', targetType: 'channel', targetId: channel.id, detail: { mode: input.webSearch ?? channel.web_search } });
+    }
     if (input.kbScopes !== undefined) {
       db.prepare('UPDATE channels SET kb_scopes=? WHERE id=?').run(
         JSON.stringify(normalizeTags(input.kbScopes)),
@@ -239,6 +252,7 @@ channelRouter.patch(
         }[]
       ).map((row) => row.group_id),
       kbScopes: JSON.parse(updated.kb_scopes) as string[],
+      ...webRulesView(updated),
     };
     if (input.isPrivate !== undefined || input.groupIds !== undefined) {
       syncChannelRooms(channel.id);

@@ -14,6 +14,8 @@ import { HttpError, newId, now, redactPii, safeJson } from '../util.js';
 import { getMessageRow, hydrateMessages, insertMessage } from '../services/messages.js';
 import { chatCompleteWithFallback, embedOne, getProviderConfig, type ChatMessage } from './providers.js';
 import { MATH_FORMAT_RULE, emitDraftById, sourceList } from './draft.js';
+import { webSearch, type WebSearchMode } from './websearch.js';
+import { webSearchForAnswer } from './web-rules.js';
 
 export interface TutorSettings {
   enabled: boolean;
@@ -24,6 +26,12 @@ export interface TutorSettings {
   dailyLimit: number;
   /** Overrides the workspace chat model for the tutor only. Empty uses the workspace model. */
   model: string;
+  /** Web search for tutor answers: off (the default: course material only), the workspace's setting, or on. */
+  webSearch: WebSearchMode;
+  /** Sites the tutor may search. They narrow the workspace's list. */
+  webDomains: string[];
+  /** Web searches per student per rolling 24 hours. 0 means no cap. */
+  webDailyLimit: number;
 }
 
 export const defaultTutorSettings: TutorSettings = {
@@ -33,6 +41,9 @@ export const defaultTutorSettings: TutorSettings = {
   kbScopes: [],
   dailyLimit: 30,
   model: '',
+  webSearch: 'off',
+  webDomains: [],
+  webDailyLimit: 5,
 };
 
 const DAY = 24 * 60 * 60_000;
@@ -129,7 +140,7 @@ function systemPrompt(name: string, settings: TutorSettings, studentName: string
   return [
     `You are ${name}, a private study tutor for the "${getWorkspace()?.name ?? 'course'}" course. You are talking with ${studentName}.`,
     `Your answer reaches the student straight away. No human checks it first, so be careful, and say plainly when the course material doesn't settle a question.`,
-    `Teach from the course material excerpts supplied with each question. Cite them with their markers, such as [S1]. Never invent a citation.`,
+    `Teach from the course material excerpts supplied with each question. Cite them with their markers, such as [S1] (or [W1] for a web result). Never invent a citation.`,
     `If the material doesn't cover the question, say so, give your best general explanation clearly marked as general, and suggest tapping "Ask a tutor".`,
     `Keep answers short enough to read on a phone: at most about 250 words, with short paragraphs and Markdown.`,
     `For a question that looks like a graded exercise, guide the student through the method rather than only giving the final answer.`,
@@ -176,7 +187,14 @@ export async function answerTutor(channel: ChannelRow, questionMessageId: string
       queryEmbedding: vector ? new Float32Array(vector) : null,
       topK: 6,
     });
-    const { citations, context } = sourceList(chunks, []);
+    // Each student's chat is its own channel, so the daily cap counts per student.
+    const searchConfig = webSearchForAnswer(channel.workspace_id, channel.id, student.id, {
+      mode: settings.webSearch,
+      domains: settings.webDomains,
+      dailyLimit: settings.webDailyLimit,
+    });
+    const web = searchConfig ? await webSearch(searchConfig, promptQuestion).catch(() => []) : [];
+    const { citations, context } = sourceList(chunks, web);
 
     // The last few turns, so follow-ups such as "why?" make sense.
     const history = (
@@ -202,6 +220,7 @@ export async function answerTutor(channel: ChannelRow, questionMessageId: string
           '--- COURSE MATERIAL ---',
           context || '(Nothing in the course material matched this question.)',
           '--- END COURSE MATERIAL ---',
+          ...(web.length ? ['Web results are marked [W#]. Prefer the course material; use the web only for what the course does not cover, and cite it.'] : []),
         ].join('\n'),
       },
     ];

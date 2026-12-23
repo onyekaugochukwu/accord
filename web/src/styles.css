@@ -1439,3 +1439,54 @@ html[data-theme="dark"] .pair-table th, html[data-theme="dark"] .pair-html thead
   .pair-body.show-code .pair-output, .pair-body.show-output .pair-code { display: none; }
   .pair-mini { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------------- AI evaluation: retrieval test set ---------------- */
+.eval-summary-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.eval-summary-head h4 { margin: 0 0 2px; }
+.eval-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+.eval-meter { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.eval-meter strong { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.eval-meter span { font-size: 12px; color: var(--muted); }
+.eval-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.eval-group { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--hover); }
+.eval-group.good { background: #dcf5e7; color: #0b6b3a; }
+.eval-group.warn { background: #fff1d6; color: #7a4b00; }
+.eval-group.bad { background: #fde3e8; color: #a31b45; }
+html[data-theme="dark"] .eval-group.good { background: #133b27; color: #8fe0b3; }
+html[data-theme="dark"] .eval-group.warn { background: #3b2c10; color: #f3cf8a; }
+html[data-theme="dark"] .eval-group.bad { background: #43161f; color: #ff9fb4; }
+.eval-history { margin-top: 10px; }
+.eval-history table { border-collapse: collapse; font-size: 12.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.eval-history th, .eval-history td { padding: 3px 12px 3px 0; text-align: left; border-bottom: 1px solid var(--border); }
+.eval-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--blue-soft); color: var(--text); font-weight: 700; }
+.eval-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.eval-badge { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--hover); color: var(--muted); }
+.eval-badge.good { background: #dcf5e7; color: #0b6b3a; }
+.eval-badge.warn { background: #fff1d6; color: #7a4b00; }
+.eval-badge.bad { background: #fde3e8; color: #a31b45; }
+html[data-theme="dark"] .eval-badge.good { background: #133b27; color: #8fe0b3; }
+html[data-theme="dark"] .eval-badge.warn { background: #3b2c10; color: #f3cf8a; }
+html[data-theme="dark"] .eval-badge.bad { background: #43161f; color: #ff9fb4; }
+.eval-row .group-actions { flex-shrink: 0; }
+.eval-empty { padding: 12px; }
+.eval-form h4 { margin: 0; }
+.eval-sources { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.field-label { font-size: 12.5px; font-weight: 700; }
+.eval-source { display: grid; grid-template-columns: minmax(0, 2fr) 70px 70px minmax(0, 2fr) auto; gap: 6px; width: 100%; }
+.eval-source input { height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; font: inherit; font-size: 13px; background: transparent; color: var(--text); min-width: 0; }
+@media (max-width: 700px) {
+  .eval-source { grid-template-columns: 1fr 1fr; }
+  .eval-source input:first-child, .eval-source input:nth-child(4) { grid-column: span 2; }
+  .eval-row { flex-direction: column; align-items: stretch; }
+}
+
+/* ---------------- web search rules (channel and tutor settings) ---------------- */
+.web-rules { margin-top: 10px; }
+.web-rules select { height: 34px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; font: inherit; background: transparent; color: var(--text); max-width: 100%; }
+.web-rules-more { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 6px; }
+.web-rules textarea { font: inherit; font-size: 13px; }
+@media (max-width: 620px) { .web-rules-more { grid-template-columns: 1fr; } }
