@@ -1322,3 +1322,49 @@ html[data-theme="dark"] .tutor-note.staff { background: #3a2f14; color: #f0cd77;
 .tutor-colours button.on { border-color: var(--blue); }
 .tutor-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 600px) { .tutor-row { grid-template-columns: 1fr; } }
+/* Huddles */
+.side-huddle { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; color: #7ee2b8; margin-inline-start: auto; }
+.huddle-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.huddle-chip.live { background: #0f9d76; color: #fff; }
+.huddle-chip.live:hover:not(:disabled) { background: #0b8463; }
+.huddle-chip.live:disabled { background: var(--hover); color: var(--muted); }
+.huddle-chip.in { background: #dcf5e7; color: #0b6b3a; }
+html[data-theme="dark"] .huddle-chip.in { background: #133b27; color: #8fe0b3; }
+.huddle-panel { position: fixed; right: 18px; bottom: 104px; z-index: 60; width: 300px; background: #1d2433; color: #fff; border-radius: 14px; box-shadow: 0 12px 34px rgba(0,0,0,.28); padding: 10px 12px 12px; }
+.huddle-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.huddle-where { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #7ee2b8; font-weight: 700; font-size: 13px; }
+.huddle-where-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.huddle-time { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+.huddle-people { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.huddle-person { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 58px; position: relative; }
+.huddle-person .avatar { border-radius: 50%; box-shadow: 0 0 0 2px transparent; transition: box-shadow .12s; }
+.huddle-person.speaking .avatar, .huddle-person.speaking video { box-shadow: 0 0 0 3px #2bd48f; }
+.huddle-person video { width: 58px; height: 44px; object-fit: cover; border-radius: 8px; background: #000; }
+.huddle-person video.mirror { transform: scaleX(-1); }
+.huddle-name { font-size: 11px; display: inline-flex; align-items: center; gap: 2px; max-width: 58px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .9; }
+.huddle-dots { opacity: .6; }
+.huddle-controls { display: flex; gap: 6px; }
+.huddle-ctl { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 40px; height: 36px; padding: 0 8px; border-radius: 10px; background: rgba(255,255,255,.1); color: #fff; }
+.huddle-ctl:hover { background: rgba(255,255,255,.18); }
+.huddle-ctl.off { background: #e4572e; }
+.huddle-ctl.on { background: #0f9d76; }
+.huddle-ctl.leave { margin-inline-start: auto; background: #c62f2f; font-size: 13px; font-weight: 700; }
+.huddle-ctl.leave:hover { background: #a92424; }
+.huddle-stage { position: fixed; inset: 0; z-index: 59; background: #0d1119; display: flex; flex-direction: column; padding: 16px 16px 150px; gap: 12px; }
+.huddle-stage-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+.huddle-screen { max-width: 100%; max-height: 100%; border-radius: 10px; background: #000; }
+.huddle-caption { position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: 12.5px; padding: 3px 9px; border-radius: 6px; }
+.huddle-grid .huddle-people { justify-content: center; gap: 16px; }
+.huddle-grid .huddle-person { width: 300px; color: #fff; }
+.huddle-grid .huddle-person video { width: 300px; height: 225px; }
+.huddle-grid .huddle-name { max-width: 280px; font-size: 13px; }
+.huddle-stage-strip .huddle-people { color: #fff; margin: 0; }
+.huddle-stage-close { position: absolute; top: 14px; right: 16px; color: #fff; background: rgba(255,255,255,.12); padding: 6px 12px; border-radius: 8px; font-size: 13px; }
+@media (max-width: 700px) {
+  .huddle-panel { left: 8px; right: 8px; bottom: calc(116px + env(safe-area-inset-bottom)); width: auto; padding: 8px 10px; }
+  .huddle-people { margin: 6px 0; gap: 6px; }
+  .huddle-stage { padding: 52px 12px 250px; }
+  .huddle-stage-close { top: 10px; }
+  .huddle-grid .huddle-person, .huddle-grid .huddle-person video { width: 150px; }
+  .huddle-grid .huddle-person video { height: 112px; }
+}

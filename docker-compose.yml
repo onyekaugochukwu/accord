@@ -22,8 +22,47 @@ services:
       OFFSITE_KEY: ${OFFSITE_KEY:-}
       OFFSITE_HOUR_UTC: ${OFFSITE_HOUR_UTC:-2}
       OFFSITE_HISTORY_DAYS: ${OFFSITE_HISTORY_DAYS:-30}
+      # Huddles (README: Huddles). TURN_URLS and TURN_SECRET point Accord at the "turn" relay below.
+      HUDDLE_MAX_PEOPLE: ${HUDDLE_MAX_PEOPLE:-4}
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_SECRET: ${TURN_SECRET:-}
+      STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302}
+      HUDDLE_RELAY_ONLY: ${HUDDLE_RELAY_ONLY:-}
     volumes:
       - accord-data:/app/data
+
+  # The TURN relay carries huddle audio and video for people whose networks block direct links.
+  # Start it with: docker compose --profile huddles up -d
+  turn:
+    image: coturn/coturn:4.6
+    container_name: accord-turn
+    profiles: ["huddles"]
+    restart: unless-stopped
+    # A relay needs real UDP ports, so it uses the server's own network.
+    network_mode: host
+    environment:
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+      TURN_REALM: ${TURN_REALM:-accord}
+      TURN_PORT: ${TURN_PORT:-3478}
+      TURN_MIN_PORT: ${TURN_MIN_PORT:-49160}
+      TURN_MAX_PORT: ${TURN_MAX_PORT:-49200}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -n "$$TURN_SECRET" ] || { echo "Set TURN_SECRET in .env"; exit 1; }
+        [ -n "$$TURN_EXTERNAL_IP" ] || { echo "Set TURN_EXTERNAL_IP to the server's public IP in .env"; exit 1; }
+        # Never relay into the server's own private networks.
+        exec turnserver -n --log-file=stdout \
+          --listening-port="$$TURN_PORT" --min-port="$$TURN_MIN_PORT" --max-port="$$TURN_MAX_PORT" \
+          --use-auth-secret --static-auth-secret="$$TURN_SECRET" --realm="$$TURN_REALM" \
+          --external-ip="$$TURN_EXTERNAL_IP" --fingerprint --no-cli --no-tls --no-dtls \
+          --no-multicast-peers --user-quota=12 --total-quota=120 \
+          --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 \
+          --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 \
+          --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 \
+          --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=::1 \
+          --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 
 volumes:
   accord-data:

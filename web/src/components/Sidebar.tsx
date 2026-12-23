@@ -3,6 +3,7 @@ import type { Channel, TutorChatSummary, TutorStatus, User, WorkspaceChoice, Wor
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { useI18n } from '../i18n';
+import type { HuddleState } from '../lib/huddle';
 
 interface Props {
   workspace: WorkspaceInfo;
@@ -41,6 +42,7 @@ interface Props {
   studying: boolean;
   onOpenStudy: () => void;
   tutor: TutorStatus | null;
+  huddles?: Record<string, HuddleState>;
   onOpenTutor: () => void;
   tutorChats: TutorChatSummary[];
   onOpenTutorChat: (id: string) => void;
@@ -83,6 +85,7 @@ export function Sidebar({
   studying,
   onOpenStudy,
   tutor,
+  huddles = {},
   onOpenTutor,
   tutorChats,
   onOpenTutorChat,
@@ -282,6 +285,11 @@ export function Sidebar({
                 {channel.unread && channel.id !== activeChannelId ? (
                   <span className="badge">{channel.unread > 99 ? '99+' : channel.unread}</span>
                 ) : null}
+                {huddles[channel.id] ? (
+                  <span className="side-huddle" title={t('huddle.liveCount', { count: huddles[channel.id]!.people.length })}>
+                    <Icon name="headphones" size={13} /> {huddles[channel.id]!.people.length}
+                  </span>
+                ) : null}
                 {channel.isQuestions ? <span className="side-ai" title={t('nav.aiQuestionChannel')}>AI</span> : null}
               </button>
             ))}
@@ -313,6 +321,11 @@ export function Sidebar({
                   presence={dmPresence(channel)}
                 />
                 <span className="label">{channel.displayName}</span>
+                {huddles[channel.id] ? (
+                  <span className="side-huddle" title={t('huddle.liveCount', { count: huddles[channel.id]!.people.length })}>
+                    <Icon name="headphones" size={13} />
+                  </span>
+                ) : null}
                 {channel.unread && channel.id !== activeChannelId ? (
                   <span className="badge">{channel.unread > 99 ? '99+' : channel.unread}</span>
                 ) : null}
