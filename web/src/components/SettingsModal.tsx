@@ -25,6 +25,7 @@ import { fmtRelative, fmtTime } from '../lib/format';
 import QRCode from 'qrcode';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { TutorTab } from './TutorSettings';
 
 type ProviderKind = 'chat' | 'chat_fallback' | 'embedding' | 'search';
 
@@ -3062,7 +3063,7 @@ function EmailTab({
   );
 }
 
-export type SettingsTab = 'ai' | 'rules' | 'members' | 'groups' | 'sso' | 'email' | 'quality' | 'evals' | 'audit' | 'workspace' | 'appearance' | 'profile';
+export type SettingsTab = 'ai' | 'tutor' | 'rules' | 'members' | 'groups' | 'sso' | 'email' | 'quality' | 'evals' | 'audit' | 'workspace' | 'appearance' | 'profile';
 
 export function SettingsModal({
   me,
@@ -3123,6 +3124,9 @@ export function SettingsModal({
             <>
               <button className={tab === 'ai' ? 'on' : ''} onClick={() => setTab('ai')}>
                 <Icon name="spark" size={16} /> {t('settings.ai')}
+              </button>
+              <button className={tab === 'tutor' ? 'on' : ''} onClick={() => setTab('tutor')}>
+                <Icon name="spark" size={16} /> {t('tutor.tab')}
               </button>
               <button className={tab === 'rules' ? 'on' : ''} onClick={() => setTab('rules')}>
                 <Icon name="lock" size={16} /> {t('settings.rules')}
@@ -3194,6 +3198,8 @@ export function SettingsModal({
           {tab === 'members' && isAdmin ? (
             <MembersTab me={me} onMembersChanged={onMembersChanged} onNotice={onNotice} />
           ) : null}
+
+          {tab === 'tutor' && isAdmin ? <TutorTab onNotice={onNotice} onSaved={onMembersChanged} /> : null}
 
           {tab === 'groups' && isAdmin ? (
             <GroupsTab onMembersChanged={onMembersChanged} onNotice={onNotice} />

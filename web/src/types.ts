@@ -23,6 +23,8 @@ export interface Channel {
   isQuestions: boolean;
   isAnnouncements: boolean;
   aiAutoPublish?: boolean;
+  isTutor?: boolean;
+  tutorStudentId?: string | null;
   isPrivate: boolean;
   groupIds: string[];
   kbScopes: string[];
@@ -82,6 +84,10 @@ export interface Message {
     attribution?: 'admin' | 'bot';
     citations?: Citation[];
     reused?: boolean;
+    tutor?: boolean;
+    tutorAsked?: boolean;
+    tutorReply?: boolean;
+    autoPublished?: boolean;
     [key: string]: unknown;
   };
   createdAt: number;
@@ -106,6 +112,7 @@ export interface Draft {
   id: string;
   channelId: string;
   channelName: string;
+  tutorChat?: boolean;
   questionMessageId: string;
   questionText: string;
   requestedBy: { id: string; name: string | null };
@@ -453,4 +460,25 @@ export interface EphemeralNotice {
   channelId?: string;
   threadId?: string;
   createdAt?: number;
+}
+
+export interface TutorStatus {
+  enabled: boolean;
+  name: string;
+  avatar: string | null;
+  botId: string | null;
+  channelId: string | null;
+  dailyLimit: number;
+  usedToday: number;
+  ready: boolean;
+}
+
+export interface TutorChatSummary {
+  id: string;
+  studentId: string;
+  studentName: string;
+  avatar: string;
+  lastAt: number | null;
+  messages: number;
+  waiting: number;
 }

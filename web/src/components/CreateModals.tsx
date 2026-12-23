@@ -78,7 +78,7 @@ export function TagPicker({
   );
 }
 
-function useKbTags(enabled: boolean) {
+export function useKbTags(enabled: boolean) {
   const [tags, setTags] = useState<string[]>([]);
   useEffect(() => {
     if (!enabled) return;

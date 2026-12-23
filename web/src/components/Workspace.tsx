@@ -7,6 +7,8 @@ import type {
   Message,
   ProvidersMap,
   ThreadPayload,
+  TutorChatSummary,
+  TutorStatus,
   User,
   WorkspaceSettings,
 } from '../types';
@@ -282,9 +284,14 @@ export function Workspace({
   const refreshChannels = useCallback(async () => {
     try {
       const result = await api<{ channels: Channel[] }>('/channels');
-      setChannels(result.channels);
+      let merged = result.channels;
+      // Staff read tutor chats they are not members of; keep any already open.
+      setChannels((previous) => {
+        merged = [...result.channels, ...previous.filter((c) => c.isTutor && !result.channels.some((r) => r.id === c.id))];
+        return merged;
+      });
       setActiveChannelId((current) => {
-        if (current && result.channels.some((channel) => channel.id === current)) return current;
+        if (current && merged.some((channel) => channel.id === current)) return current;
         return homeChannel(result.channels);
       });
     } catch {
@@ -311,6 +318,59 @@ export function Workspace({
     } catch {
     }
   }, [canReview]);
+
+  // The AI tutor: the student's own chat, and for staff the list of students' chats.
+  const [tutor, setTutor] = useState<TutorStatus | null>(null);
+  const [tutorChats, setTutorChats] = useState<TutorChatSummary[]>([]);
+  const refreshTutor = useCallback(async () => {
+    try {
+      setTutor(await api<TutorStatus>('/tutor'));
+      if (canReview) setTutorChats((await api<{ chats: TutorChatSummary[] }>('/tutor/chats')).chats);
+    } catch {
+    }
+  }, [canReview]);
+  useEffect(() => {
+    void refreshTutor();
+  }, [refreshTutor]);
+
+  const addChannel = useCallback((channel: Channel) => {
+    setChannels((current) => (current.some((c) => c.id === channel.id) ? current : [...current, channel]));
+  }, []);
+
+  // A link or the review queue can point staff at a student's tutor chat they haven't opened yet.
+  const missingChannelId = activeChannelId && !channels.some((c) => c.id === activeChannelId) ? activeChannelId : null;
+  useEffect(() => {
+    if (!missingChannelId || !canReview) return;
+    let live = true;
+    void api<{ channel: Channel }>(`/tutor/chats/${missingChannelId}`)
+      .then((result) => live && addChannel(result.channel))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [missingChannelId, canReview, addChannel]);
+
+  async function openTutorChat(id: string) {
+    try {
+      addChannel((await api<{ channel: Channel }>(`/tutor/chats/${id}`)).channel);
+      setMobileSidebarOpen(false);
+      selectChannel(id);
+    } catch (err) {
+      pushNotice({ id: crypto.randomUUID(), text: errorMessage(err), kind: 'warn', createdAt: Date.now() });
+    }
+  }
+
+  async function openTutor() {
+    try {
+      const result = await api<{ channel: Channel; status: TutorStatus }>('/tutor/open', { method: 'POST' });
+      addChannel(result.channel);
+      setTutor(result.status);
+      setMobileSidebarOpen(false);
+      selectChannel(result.channel.id);
+    } catch (err) {
+      pushNotice({ id: crypto.randomUUID(), text: errorMessage(err), kind: 'warn', createdAt: Date.now() });
+    }
+  }
 
   const refreshNotifications = useCallback(async () => {
     try {
@@ -384,6 +444,15 @@ export function Workspace({
 
     const onMessageNew = (message: Message) => {
       const activeId = activeChannelRef.current;
+      // Whoever just posted has stopped typing.
+      if (message.author?.name) {
+        setTypingByChannel((current) => {
+          if (current[message.channelId] !== message.author!.name) return current;
+          const next = { ...current };
+          delete next[message.channelId];
+          return next;
+        });
+      }
       if (message.threadParentId) {
         setMessages((current) =>
           updateMessageInList(current, message.threadParentId!, (parent) => ({
@@ -526,7 +595,10 @@ export function Workspace({
         current && current.parent.id === draft.questionMessageId ? { ...current, draft } : current,
       );
       if (triageTimer.current) window.clearTimeout(triageTimer.current);
-      triageTimer.current = window.setTimeout(() => void refreshTriage(), 400);
+      triageTimer.current = window.setTimeout(() => {
+        void refreshTriage();
+        void refreshTutor();
+      }, 400);
     };
 
     const onChannelCreated = () => {
@@ -707,6 +779,8 @@ export function Workspace({
     socket.on('presence:init', onPresenceInit);
     socket.on('notice', onNotice);
     socket.on('draft:update', onDraftUpdate);
+    const onTutorUpdate = () => void refreshTutor();
+    socket.on('tutor:update', onTutorUpdate);
     socket.on('channel:created', onChannelCreated);
     socket.on('channel:updated', onChannelUpdated);
     socket.on('channels:update', onChannelsUpdate);
@@ -733,6 +807,7 @@ export function Workspace({
       socket.off('presence:init', onPresenceInit);
       socket.off('notice', onNotice);
       socket.off('draft:update', onDraftUpdate);
+      socket.off('tutor:update', onTutorUpdate);
       socket.off('channel:created', onChannelCreated);
       socket.off('channel:updated', onChannelUpdated);
       socket.off('channels:update', onChannelsUpdate);
@@ -756,6 +831,7 @@ export function Workspace({
     pushNotice,
     refreshChannels,
     refreshTriage,
+    refreshTutor,
     refreshUsers,
     showToast,
   ]);
@@ -1101,6 +1177,10 @@ export function Workspace({
         onOpenAppearance={() => void openSettings('appearance')}
         onBrowseChannels={() => setModal({ type: 'browse' })}
         showStudy={canReview || Boolean(boot.studyAvailable)}
+        tutor={tutor}
+        onOpenTutor={() => void openTutor()}
+        tutorChats={tutorChats}
+        onOpenTutorChat={(id) => void openTutorChat(id)}
         studying={studying}
         onOpenStudy={() => {
           setMobileSidebarOpen(false);
@@ -1363,6 +1443,7 @@ export function Workspace({
           emailAvailable={Boolean(boot.emailAvailable)}
           workspaceName={workspace.name}
           questionChannel={questionChannel?.name ?? null}
+          tutorName={tutor?.enabled ? tutor.name : null}
           onAsk={() => {
             markWelcomed(me.id);
             setModal(null);

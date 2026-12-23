@@ -146,6 +146,20 @@ export function ChannelView({
   }
 
   const isDm = channel.type === 'dm';
+  const tutorOwner = Boolean(channel.isTutor) && channel.createdBy === me.id;
+  const studentName = channel.isTutor && !tutorOwner ? users.find((user) => user.id === channel.createdBy)?.name ?? '' : '';
+  const [allowance, setAllowance] = useState<{ dailyLimit: number; usedToday: number } | null>(null);
+  const answersSeen = messages.filter((message) => message.metadata?.tutor).length;
+  useEffect(() => {
+    if (!tutorOwner) return;
+    let live = true;
+    void api<{ dailyLimit: number; usedToday: number }>('/tutor')
+      .then((status) => live && setAllowance(status))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [tutorOwner, channel.id, answersSeen]);
 
   useEffect(() => {
     if (isDm) {
@@ -320,7 +334,9 @@ export function ChannelView({
             </div>
             <h2>{isDm ? channel.displayName : `#${channel.name}`}</h2>
             <p>
-              {isDm
+              {channel.isTutor
+                ? t('tutor.intro', { name: tutorOwner ? channel.displayName : t('tutor.theTutor') })
+                : isDm
                 ? t('channel.introDm')
                 : channel.isQuestions
                   ? t('channel.introQuestions')
@@ -360,6 +376,7 @@ export function ChannelView({
                 onResolveMessage={onResolveMessage}
                 isAnnouncementChannel={channel.isAnnouncements}
                 showPassages={!me.canReview && (message.userId === me.id || askedAnonymously.has(message.id))}
+                tutorOwner={tutorOwner}
                 onNotice={onNotice}
               />
             </div>
@@ -369,6 +386,22 @@ export function ChannelView({
 
       <div className="composer-zone">
         <InlineNotices notices={channelNotices} onDismiss={onDismissNotice} />
+        {tutorOwner ? (
+          <div className="tutor-note">
+            <Icon name="spark" size={15} />
+            <span>
+              {t('tutor.privacy')}
+              {allowance && allowance.dailyLimit > 0
+                ? ` ${t('tutor.left', { left: Math.max(0, allowance.dailyLimit - allowance.usedToday), total: allowance.dailyLimit })}`
+                : ''}
+            </span>
+          </div>
+        ) : channel.isTutor ? (
+          <div className="tutor-note staff">
+            <Icon name="lock" size={15} />
+            <span>{t('tutor.staffNote', { name: studentName || t('tutor.aStudent') })}</span>
+          </div>
+        ) : null}
         {channel.isAnnouncements && !isAdmin ? (
           <div className="announcement-readonly">
             <Icon name="bell" size={16} /> {t('channel.announcementsPosted')}

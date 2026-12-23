@@ -28,6 +28,8 @@ interface Props {
   isAnnouncementChannel?: boolean;
   /** Show matching course material while this question is open. */
   showPassages?: boolean;
+  /** The viewer owns this tutor chat, so AI answers offer "Ask a tutor". */
+  tutorOwner?: boolean;
   onNotice: (text: string, kind?: 'info' | 'warn' | 'success') => void;
 }
 
@@ -49,8 +51,21 @@ export function MessageItem({
   onResolveMessage,
   isAnnouncementChannel = false,
   showPassages = false,
+  tutorOwner = false,
   onNotice,
 }: Props) {
+  const [asking, setAsking] = useState(false);
+  async function askTutor() {
+    setAsking(true);
+    try {
+      await api(`/tutor/ask/${message.id}`, { method: 'POST' });
+      onNotice(t('tutor.sentNotice'), 'success');
+    } catch (err) {
+      onNotice(errorMessage(err), 'warn');
+    } finally {
+      setAsking(false);
+    }
+  }
   const { t } = useI18n();
   const author = message.author;
   const isBot = author?.role === 'bot';
@@ -211,7 +226,11 @@ export function MessageItem({
             <span className="name">{author?.name ?? 'Unknown member'}</span>
             {sharedName ? <span className="handle">@{sharedName}</span> : null}
             {isBot ? <span className="bot-badge">BOT</span> : null}
-            {viaAI && message.metadata?.autoPublished ? (
+            {message.metadata?.tutorReply ? (
+              <span className="ai-tag checked" title={approvedBy ? t('tutor.checkedBy', { name: approvedBy.name }) : undefined}>
+                {t('tutor.checked')}
+              </span>
+            ) : viaAI && message.metadata?.autoPublished ? (
               <span className="ai-tag unchecked" title={t('message.aiUncheckedHelp')}>{t('message.aiUnchecked')}</span>
             ) : viaAI ? (
               <span className="ai-tag" title={approvedBy ? `Approved by ${approvedBy.name}` : 'AI-assisted'}>
@@ -247,6 +266,20 @@ export function MessageItem({
         ) : null}
 
         {showPassages && message.questionState === 'open' ? <CoursePassages message={message} /> : null}
+
+        {message.metadata?.tutor && tutorOwner ? (
+          <div className="tutor-ask">
+            {message.metadata.tutorAsked ? (
+              <span className="muted">
+                <Icon name="check" size={14} /> {t('tutor.sent')}
+              </span>
+            ) : (
+              <button type="button" className="btn btn-small btn-ghost" disabled={asking} onClick={() => void askTutor()}>
+                {t('tutor.askTutor')}
+              </button>
+            )}
+          </div>
+        ) : null}
 
         {message.kind === 'ai_answer' && feedback ? (
           <div className="answer-feedback">

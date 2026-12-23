@@ -89,7 +89,8 @@ export function serializeDraft(draft: DraftRow) {
   return {
     id: draft.id,
     channelId: draft.channel_id,
-    channelName: channel?.name ?? '',
+    channelName: channel?.is_tutor ? 'tutor chat' : (channel?.name ?? ''),
+    tutorChat: Boolean(channel?.is_tutor),
     questionMessageId: draft.question_message_id,
     questionText: draft.question_text,
     requestedBy: anonymous
@@ -125,6 +126,11 @@ export function serializeDraft(draft: DraftRow) {
 
 export function getDraft(id: string): DraftRow | undefined {
   return db.prepare('SELECT * FROM ai_drafts WHERE id=?').get(id) as DraftRow | undefined;
+}
+
+export function emitDraftById(id: string): void {
+  const draft = getDraft(id);
+  if (draft) emitDraft(draft);
 }
 
 function emitDraft(draft: DraftRow): void {
@@ -277,7 +283,7 @@ export function maybeAutoPause(workspaceId: string): void {
   });
 }
 
-function sourceList(chunks: RetrievalChunk[], web: Awaited<ReturnType<typeof webSearch>>) {
+export function sourceList(chunks: RetrievalChunk[], web: Awaited<ReturnType<typeof webSearch>>) {
   const citations: Citation[] = [];
   const lines: string[] = [];
 
@@ -596,14 +602,29 @@ function publishApprovedAnswer(options: {
     attribution: useBot ? 'bot' : 'admin',
   };
 
+  if (channel.is_tutor) {
+    metadata.tutorReply = true;
+    metadata.questionMessageId = draft.question_message_id;
+  }
   const message = insertMessage({
     channelId: draft.channel_id,
     userId: authorId,
     body: options.finalText.trim(),
-    threadParentId: draft.question_message_id,
+    // A private tutor chat reads as a conversation, so the checked answer goes in line, not in a thread.
+    threadParentId: channel.is_tutor ? null : draft.question_message_id,
     kind: 'ai_answer',
     metadata,
   });
+  if (channel.is_tutor) {
+    // Private: never saved to the shared answer library or the knowledge base.
+    db.prepare(`UPDATE ai_drafts SET status='approved', published_message_id=?, updated_at=? WHERE id=?`).run(message.id, now(), draft.id);
+    const updated = getDraft(draft.id)!;
+    emitDraft(updated);
+    audit({ workspaceId: workspace.id, actorId: options.adminId, action: 'draft.approve', targetType: 'ai_draft', targetId: draft.id, detail: { messageId: message.id, tutorChat: true } });
+    emitNotice(draft.requested_by, { text: `${options.adminName} answered your question in your tutor chat.`, kind: 'success', channelId: draft.channel_id });
+    notifyAnswerPublished({ workspaceId: workspace.id, askerId: draft.requested_by, actorId: options.adminId, channelId: draft.channel_id, channelName: 'tutor chat', questionMessageId: draft.question_message_id, body: options.finalText.trim() });
+    return { messageId: message.id, draft: updated };
+  }
 
   db.exec('BEGIN');
   try {

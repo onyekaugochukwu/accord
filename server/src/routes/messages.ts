@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AuthedRequest } from '../auth.js';
 import { requireAuth } from '../auth.js';
 import { db, getWorkspace, workspaceSettings } from '../db.js';
+import { getUserById } from '../db.js';
 import { asyncHandler, channelFor, param, parse } from '../http.js';
 import { emitToChannel, onlineUserIds } from '../realtime.js';
 import {
@@ -33,6 +34,7 @@ import {
   notifyNegativeFeedback,
 } from '../notifications.js';
 import { maybeAutoPause, maybeTriggerDraft, serializeDraft, type DraftRow } from '../ai/draft.js';
+import { answerTutor, tutorStudentId } from '../ai/tutor.js';
 import { chatCompleteWithFallback, getProviderConfig, type ChatMessage } from '../ai/providers.js';
 import { recordUsage } from '../limits.js';
 import { coursePassages } from '../passages.js';
@@ -333,6 +335,12 @@ messageRouter.post(
           body,
         });
       }
+    }
+
+    // A student writing in their own tutor chat gets an answer straight away. Staff replies never trigger it.
+    if (body && !input.threadParentId && channel.is_tutor && tutorStudentId(channel) === req2.user!.id) {
+      const student = getUserById(req2.user!.id);
+      if (student) void answerTutor(channel, message.id, student);
     }
 
     if (body && !input.threadParentId && channel.is_questions) {

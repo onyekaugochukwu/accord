@@ -356,3 +356,66 @@ test('channels that skip review publish AI answers at once, marked unchecked and
   db.prepare('UPDATE channels SET ai_auto_publish=0 WHERE id=?').run(channelId);
   assert.equal((await draftFor('auto-3')).status, 'ready', 'reviewed again once the setting is off');
 });
+
+test('the AI tutor answers privately, keeps to the daily limit, and hands questions to tutors', async () => {
+  const { tutorChatFor, answerTutor, askTutor, saveTutorSettings, defaultTutorSettings, tutorStatus } = await import('../src/ai/tutor.js');
+  const { approveDraft, claimDraft } = await import('../src/ai/draft.js');
+  const { canAccessChannel } = await import('../src/access.js');
+  const { getChannel, getUserById } = await import('../src/db.js');
+  const studentId = 'tutor-student';
+  db.prepare(
+    `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+     VALUES (?,?,'ts@example.com','Tolu Student','*','member','',?)`,
+  ).run(studentId, workspaceId, now());
+  db.prepare(
+    `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+     VALUES ('other-student',?,'os@example.com','Other Student','*','member','',?)`,
+  ).run(workspaceId, now());
+  const student = getUserById(studentId)!;
+  saveTutorSettings(workspaceId, { ...defaultTutorSettings, enabled: true, dailyLimit: 2 });
+
+  const chat = tutorChatFor(student);
+  assert.equal(tutorChatFor(student).id, chat.id, 'one chat per student');
+  assert.equal(canAccessChannel(chat, studentId), true);
+  assert.equal(canAccessChannel(chat, 'other-student'), false, 'other students cannot read it');
+  db.prepare(
+    `INSERT INTO users (id,workspace_id,email,name,password_hash,role,avatar,created_at)
+     VALUES ('tutor-admin',?,'ta@example.com','Tess Admin','*','admin','',?)`,
+  ).run(workspaceId, now());
+  const admin = { id: 'tutor-admin' };
+  assert.equal(canAccessChannel(chat, admin.id), true, 'staff can read it');
+
+  const ask = async (body: string) => {
+    const question = insertMessage({ channelId: chat.id, userId: studentId, body });
+    await answerTutor(getChannel(chat.id)!, question.id, student);
+    return db
+      .prepare("SELECT id, metadata FROM messages WHERE channel_id=? AND kind='ai_answer' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get(chat.id) as { id: string; metadata: string } | undefined;
+  };
+  const first = await ask('What is a z score?');
+  assert.ok(first, 'answered at once');
+  const meta = JSON.parse(first!.metadata);
+  assert.equal(meta.tutor, true);
+  assert.equal(meta.autoPublished, true, 'marked as not checked by a tutor');
+  await ask('And a negative one?');
+  assert.equal(tutorStatus(student).usedToday, 2);
+  const before = (db.prepare("SELECT COUNT(*) AS n FROM messages WHERE channel_id=? AND kind='ai_answer'").get(chat.id) as { n: number }).n;
+  await ask('One more?');
+  const after = (db.prepare("SELECT COUNT(*) AS n FROM messages WHERE channel_id=? AND kind='ai_answer'").get(chat.id) as { n: number }).n;
+  assert.equal(after, before, 'no answer past the daily limit');
+
+  assert.throws(() => askTutor(getUserById('other-student')!, first!.id), /not found/i, 'only the owner can send it to a tutor');
+  const sent = askTutor(student, first!.id);
+  assert.equal(sent.already, false);
+  assert.equal(askTutor(student, first!.id).already, true, 'sent once');
+  assert.equal(JSON.parse((db.prepare('SELECT metadata FROM messages WHERE id=?').get(first!.id) as { metadata: string }).metadata).tutorAsked, true);
+
+  {
+    claimDraft(sent.draftId, admin.id);
+    approveDraft({ draftId: sent.draftId, adminId: admin.id, adminName: 'Tutor', finalText: 'Checked: a z score counts standard deviations from the mean.', addToKb: true });
+    const reply = db.prepare("SELECT thread_parent_id, metadata FROM messages WHERE channel_id=? AND body LIKE 'Checked:%'").get(chat.id) as { thread_parent_id: string | null; metadata: string };
+    assert.equal(reply.thread_parent_id, null, 'the checked answer sits in the chat itself');
+    assert.equal(JSON.parse(reply.metadata).tutorReply, true);
+    assert.equal(db.prepare('SELECT 1 FROM approved_answers WHERE channel_id=?').get(chat.id), undefined, 'never put in the shared answer library');
+  }
+});
