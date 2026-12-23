@@ -203,8 +203,8 @@ export function ChannelView({
           </span>
         ) : null}
         {channel.isQuestions ? (
-          <span className="ai-pill" title={t('channel.aiDrafts')}>
-            <Icon name="spark" size={13} /> {t('channel.aiDrafts')}
+          <span className="ai-pill" title={t(channel.aiAutoPublish ? 'channel.aiInstant' : 'channel.aiDrafts')}>
+            <Icon name="spark" size={13} /> {t(channel.aiAutoPublish ? 'channel.aiInstant' : 'channel.aiDrafts')}
           </span>
         ) : null}
         <div className="topic">

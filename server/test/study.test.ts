@@ -24,7 +24,7 @@ const { now } = await import('../src/util.js');
 
 const cookies: Record<string, string> = {};
 for (const [ws, people] of [
-  ['school', [['teacher', 'admin', 0], ['mod', 'member', 1], ['ada', 'member', 0], ['ben', 'member', 0]]],
+  ['school', [['teacher', 'admin', 0], ['mod', 'member', 1], ['ada', 'member', 0], ['ben', 'member', 0], ['cy', 'member', 0]]],
   ['other', [['stranger', 'admin', 0]]],
 ] as const) {
   db.prepare('INSERT INTO workspaces (id,name,invite_code,settings,created_at) VALUES (?,?,?,?,?)').run(
@@ -179,7 +179,12 @@ test('a session fills the time, keeps the order, and never goes over', () => {
   assert.deepEqual(planSession([entry('a', 8, [], 'done')], 5), { lessons: [], tooLong: false });
   assert.equal(ids([entry('a', 3), entry('b', 9, ['a']), entry('x', 2, [], 'new', 'm2')], 5), 'a', 'no jumping to the next module');
   assert.equal(ids([entry('a', 3), entry('x', 2, [], 'new', 'm2')], 5), 'a x');
+  // A lesson opened early in a later module waits for its module's turn.
+  assert.equal(ids([entry('a', 3), entry('b', 3, ['a']), entry('x', 2, [], 'started', 'm2')], 6), 'a b', 'course order beats an early click');
+  assert.equal(ids([entry('a', 3, [], 'done'), entry('x', 2, [], 'new', 'm2'), entry('y', 2, [], 'started', 'm2')], 4), 'y x');
+  assert.deepEqual(planSession([entry('a', 9), entry('x', 2, [], 'started', 'm2')], 5).lessons.map((item) => item.id), ['a']);
 });
+
 
 test('only staff see drafts, and only admins publish', async () => {
   const { versionId } = await upload(makePack());
@@ -330,4 +335,17 @@ test('deleting an account deletes its study history', async () => {
   await finish('ben', 'mean');
   eraseAccount('ben', false);
   assert.equal(db.prepare("SELECT 1 FROM study_progress WHERE user_id='ben'").get(), undefined);
+});
+
+test('a lesson opened by mistake can be taken out of the plan, but a finished one cannot', async () => {
+  await publish(makePack([lesson('mean', 3), lesson('median', 3, ['mean']), lesson('mode', 2)], { 'lessons/median.md': 'Back again' }));
+  const id = await moduleId();
+  const opened = await open('cy', 'median');
+  await call('cy', 'PUT', `/modules/${id}/lessons/median/progress`, { versionId: opened.versionId, step: 1 });
+  assert.equal((await states('cy')).median, 'started');
+  assert.equal((await call('cy', 'DELETE', `/modules/${id}/lessons/median/progress`)).ok, true);
+  assert.equal((await states('cy')).median, 'new');
+  await finish('cy', 'mean');
+  assert.equal((await call('cy', 'DELETE', `/modules/${id}/lessons/mean/progress`)).ok, false);
+  assert.equal((await states('cy')).mean, 'done');
 });

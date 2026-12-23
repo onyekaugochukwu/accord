@@ -74,6 +74,19 @@ export default function StudyView({
     }
   }, []);
 
+  // Undoes a lesson opened by mistake: it goes back to "not started" and waits for its turn in course order.
+  const removeFromPlan = useCallback(
+    async (module: StudyModule, lesson: LessonSummary) => {
+      try {
+        await api(`/study/modules/${module.id}/lessons/${encodeURIComponent(lesson.id)}/progress`, { method: 'DELETE' });
+        await refresh();
+      } catch (err) {
+        setError(errorMessage(err));
+      }
+    },
+    [refresh],
+  );
+
   useEffect(() => {
     if (screen.type === 'home') void refresh();
   }, [screen.type, refresh]);
@@ -320,6 +333,7 @@ export default function StudyView({
                   module={module}
                   startOpen={session?.lessons[0]?.moduleId === module.id || course.modules.length === 1}
                   onPractice={() => void practise(module)}
+                  onRemove={(lesson) => void removeFromPlan(module, lesson)}
                   onOpen={(lesson) => read([{ moduleId: module.id, id: lesson.id, minutes: lesson.minutesLeft }])}
                 />
               ))}
@@ -336,11 +350,13 @@ function ModuleCard({
   startOpen,
   onOpen,
   onPractice,
+  onRemove,
 }: {
   module: StudyModule;
   startOpen: boolean;
   onOpen: (lesson: LessonSummary) => void;
   onPractice: () => void;
+  onRemove: (lesson: LessonSummary) => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState<boolean | null>(null);
@@ -376,6 +392,11 @@ function ModuleCard({
                 {lesson.state === 'new' ? t('study.min', { count: lesson.minutes }) : t(`study.state.${lesson.state}`)}
               </span>
             </button>
+            {lesson.state === 'started' ? (
+              <button type="button" className="study-unplan" onClick={() => onRemove(lesson)}>
+                {t('study.removeFromPlan')}
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>

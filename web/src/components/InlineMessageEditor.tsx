@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MarkdownToolbar } from './MarkdownToolbar';
+import { MarkdownToolbar, dropEmptyMarks } from './MarkdownToolbar';
 import { useI18n } from '../i18n';
 
 export function InlineMessageEditor({
@@ -37,7 +37,7 @@ export function InlineMessageEditor({
   }, [value]);
 
   async function save() {
-    const body = value.trim();
+    const body = dropEmptyMarks(value).trim();
     if (!body || busy) return;
     setBusy(true);
     setError('');

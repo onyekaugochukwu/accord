@@ -1562,13 +1562,10 @@ function WorkspaceTab({
         </p>
       </div>
 
-      <label className="check-row">
-        <input type="checkbox" checked readOnly />
-        <span>
-          <strong>No auto-accept</strong>
-          <small>AI drafts can only be published after an admin claims and approves them.</small>
-        </span>
-      </label>
+      <div className="rules-box">
+        <h4>{t('settings.reviewTitle')}</h4>
+        <p className="muted small">{t('settings.reviewHelp')}</p>
+      </div>
 
       <div className="rules-box danger-zone">
         <h4>Disable workspace</h4>
@@ -2672,7 +2669,7 @@ function GroupsTab({
             </div>
           </div>
         ))}
-        {!groups.length ? <p className="muted small">No groups yet.</p> : null}
+        {!groups.length ? <p className="muted small group-empty">No groups yet.</p> : null}
       </div>
 
       <form className="rules-box" onSubmit={save}>

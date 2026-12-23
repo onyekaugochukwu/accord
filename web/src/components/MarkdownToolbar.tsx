@@ -19,12 +19,14 @@ export function MarkdownToolbar({
     });
   }
 
-  function wrap(before: string, after: string, placeholder: string) {
+  // With nothing selected, the marks go in empty with the cursor between them. (Placeholder words such as
+  // "strikethrough" used to be inserted, and a stray tap left them in the message.)
+  function wrap(before: string, after: string, _placeholder?: string) {
     const element = textareaRef.current;
     if (!element) return;
     const start = element.selectionStart ?? value.length;
     const end = element.selectionEnd ?? value.length;
-    const selected = value.slice(start, end) || placeholder;
+    const selected = value.slice(start, end);
     const next = value.slice(0, start) + before + selected + after + value.slice(end);
     onChange(next);
     restoreSelection(element, start + before.length, start + before.length + selected.length);
@@ -62,13 +64,13 @@ export function MarkdownToolbar({
 
   return (
     <>
-      <button type="button" className="tb bold" title={t('markdown.bold')} onMouseDown={prevent} onClick={() => wrap('**', '**', 'bold')}>
+      <button type="button" className="tb bold" title={t('markdown.bold')} onMouseDown={prevent} onClick={() => wrap('**', '**')}>
         B
       </button>
-      <button type="button" className="tb ital" title={t('markdown.italic')} onMouseDown={prevent} onClick={() => wrap('*', '*', 'italic')}>
+      <button type="button" className="tb ital" title={t('markdown.italic')} onMouseDown={prevent} onClick={() => wrap('*', '*')}>
         I
       </button>
-      <button type="button" className="tb strike" title={t('markdown.strike')} onMouseDown={prevent} onClick={() => wrap('~~', '~~', 'strikethrough')}>
+      <button type="button" className="tb strike" title={t('markdown.strike')} onMouseDown={prevent} onClick={() => wrap('~~', '~~')}>
         S
       </button>
       <span className="sep" />
@@ -86,4 +88,12 @@ export function MarkdownToolbar({
       </button>
     </>
   );
+}
+
+/** Removes formatting marks a toolbar tap left empty (such as "~~~~"), outside code. */
+export function dropEmptyMarks(text: string): string {
+  return text
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part, index) => (index % 2 ? part : part.replace(/~~~~|(?<![*\w])\*\*\*\*(?![*\w])/g, '')))
+    .join('');
 }

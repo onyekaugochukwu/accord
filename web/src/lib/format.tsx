@@ -1,6 +1,7 @@
 import { mentionAfterAt } from './mentions';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { User } from '../types';
+import { MathTex } from './MathTex';
 
 let dateLocale: string | undefined;
 const labels = {
@@ -93,7 +94,8 @@ export function formatTimestamp(seconds?: number): string {
 
 const TOKEN = /<@([a-zA-Z0-9-]+)>/g;
 const AT = /(^|[\s(])@/g;
-const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+|\[[SWR]\d+\])/g;
+// Maths: \( … \), \[ … \] and $$ … $$. A single $ is left alone, since chat is full of prices.
+const INLINE = /(\\\([^\n]+?\\\)|\\\[[^\n]+?\\\]|\$\$[^\n]+?\$\$|`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+|\[[SWR]\d+\])/g;
 
 export function renderInline(text: string, users: User[], keyPrefix = 'i'): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -123,7 +125,10 @@ export function renderInline(text: string, users: User[], keyPrefix = 'i'): Reac
     const start = match.index ?? 0;
     if (start > cursor) pushText(text.slice(cursor, start));
     const token = match[0]!;
-    if (token.startsWith('`')) {
+    if (token.startsWith('\\(') || token.startsWith('\\[') || token.startsWith('$$')) {
+      const tex = token.slice(2, -2).trim();
+      nodes.push(<MathTex key={`${keyPrefix}-x-${index++}`} tex={tex} display={!token.startsWith('\\(')} />);
+    } else if (token.startsWith('`')) {
       nodes.push(<code key={`${keyPrefix}-c-${index++}`}>{token.slice(1, -1)}</code>);
     } else if (token.startsWith('**')) {
       nodes.push(
@@ -178,6 +183,7 @@ export function renderInline(text: string, users: User[], keyPrefix = 'i'): Reac
 function isBlockStart(line: string): boolean {
   return (
     /^\s*```/.test(line) ||
+    /^\s*(\$\$|\\\[)/.test(line) ||
     /^\s*#{1,6}\s+/.test(line) ||
     /^\s*(---+|\*\*\*+|___+)\s*$/.test(line) ||
     /^\s*>\s?/.test(line) ||
@@ -279,6 +285,41 @@ export function renderBody(body: string, users: User[], keyPrefix = 'm'): ReactN
     if (/^\s*$/.test(line)) {
       index += 1;
       continue;
+    }
+
+    // Display maths over several lines: a line starting $$ or \[ runs until its closing $$ or \].
+    const mathOpen = /^\s*(\$\$|\\\[)(.*)$/.exec(line);
+    if (mathOpen) {
+      const close = mathOpen[1] === '$$' ? '$$' : '\\]';
+      const rest = mathOpen[2]!;
+      const parts: string[] = [];
+      let end = rest.indexOf(close);
+      let after = '';
+      let scan = index;
+      if (end >= 0) {
+        parts.push(rest.slice(0, end));
+        after = rest.slice(end + close.length);
+      } else {
+        parts.push(rest);
+        scan += 1;
+        while (scan < lines.length && scan - index <= 60) {
+          const found = lines[scan]!.indexOf(close);
+          if (found >= 0) {
+            parts.push(lines[scan]!.slice(0, found));
+            after = lines[scan]!.slice(found + close.length);
+            end = found;
+            break;
+          }
+          parts.push(lines[scan]!);
+          scan += 1;
+        }
+      }
+      if (end >= 0 && parts.join('').trim()) {
+        blocks.push(<MathTex key={nextKey('math')} tex={parts.join('\n').trim()} display />);
+        index = scan + 1;
+        if (after.trim()) lines.splice(index, 0, after);
+        continue;
+      }
     }
 
     const heading = /^\s*(#{1,6})\s+(.+)$/.exec(line);

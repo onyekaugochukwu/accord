@@ -161,6 +161,7 @@ const updateChannelSchema = z.object({
   isPrivate: z.boolean().optional(),
   groupIds: z.array(z.string()).max(50).optional(),
   kbScopes: z.array(z.string()).max(12).optional(),
+  aiAutoPublish: z.boolean().optional(),
 });
 
 channelRouter.patch(
@@ -187,6 +188,10 @@ channelRouter.patch(
         input.isAnnouncements ? 1 : 0,
         channel.id,
       );
+    }
+    if (input.aiAutoPublish !== undefined && input.aiAutoPublish !== Boolean(channel.ai_auto_publish)) {
+      db.prepare('UPDATE channels SET ai_auto_publish=? WHERE id=?').run(input.aiAutoPublish ? 1 : 0, channel.id);
+      audit({ workspaceId: channel.workspace_id, actorId: req2.user!.id, action: input.aiAutoPublish ? 'channel.ai_auto_publish_on' : 'channel.ai_auto_publish_off', targetType: 'channel', targetId: channel.id });
     }
     if (input.isPrivate !== undefined) {
       // Invitations to a public channel gave no special access, so they must not open it once private.
@@ -226,6 +231,7 @@ channelRouter.patch(
       topic: updated.topic,
       isQuestions: Boolean(updated.is_questions),
       isAnnouncements: Boolean(updated.is_announcements),
+      aiAutoPublish: Boolean(updated.ai_auto_publish),
       isPrivate: Boolean(updated.is_private),
       groupIds: (
         db.prepare('SELECT group_id FROM channel_groups WHERE channel_id=?').all(channel.id) as {
