@@ -13,6 +13,7 @@ import type {
   WorkspaceSettings,
 } from '../types';
 import { api, errorMessage } from '../lib/api';
+import { HuddlePanel, useHuddles } from './Huddle';
 import { connectSocket, disconnectSocket, socket } from '../lib/socket';
 import type { UploadedFile } from '../lib/files';
 import { Sidebar } from './Sidebar';
@@ -318,6 +319,8 @@ export function Workspace({
     } catch {
     }
   }, [canReview]);
+
+  const huddle = useHuddles(meState, showToast);
 
   // The AI tutor: the student's own chat, and for staff the list of students' chats.
   const [tutor, setTutor] = useState<TutorStatus | null>(null);
@@ -1178,6 +1181,7 @@ export function Workspace({
         onBrowseChannels={() => setModal({ type: 'browse' })}
         showStudy={canReview || Boolean(boot.studyAvailable)}
         tutor={tutor}
+        huddles={huddle.huddles}
         onOpenTutor={() => void openTutor()}
         tutorChats={tutorChats}
         onOpenTutorChat={(id) => void openTutorChat(id)}
@@ -1220,6 +1224,10 @@ export function Workspace({
         </Suspense>
       ) : activeChannel ? (
         <ChannelView
+          huddleState={huddle.huddles[activeChannel.id]}
+          inHuddle={huddle.call?.channelId === activeChannel.id}
+          huddleJoining={huddle.joining === activeChannel.id}
+          onJoinHuddle={() => void huddle.join(activeChannel.id)}
           channel={activeChannel}
           users={users}
           me={meState}
@@ -1495,6 +1503,22 @@ export function Workspace({
             );
             setModal(null);
           }}
+        />
+      ) : null}
+
+      {huddle.call ? (
+        <HuddlePanel
+          call={huddle.call}
+          state={huddle.huddles[huddle.call.channelId]}
+          users={users}
+          me={meState}
+          channelLabel={(() => {
+            const c = channels.find((channel) => channel.id === huddle.call!.channelId);
+            return c ? (c.type === 'dm' ? c.displayName : `#${c.name}`) : t('huddle.title');
+          })()}
+          onOpenChannel={() => selectChannel(huddle.call!.channelId)}
+          onLeave={huddle.leave}
+          onNotice={showToast}
         />
       ) : null}
 

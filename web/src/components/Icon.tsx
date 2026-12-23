@@ -182,6 +182,33 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   spark: <path d="M10 2.5 11.7 7l4.8 1.5-4.3 3-.4 4.9-3.3-3.2-4.9.8 2.6-4.2L4.6 5l5 1 1.1-3.5Z" />,
+  headphones: (
+    <>
+      <path d="M3.5 13v-2.5a6.5 6.5 0 0 1 13 0V13" />
+      <rect x="2.8" y="11.6" width="3.4" height="5" rx="1.2" />
+      <rect x="13.8" y="11.6" width="3.4" height="5" rx="1.2" />
+    </>
+  ),
+  'mic-off': (
+    <>
+      <path d="M12.6 8.4V5.2a2.6 2.6 0 0 0-5-1M7.4 7.6v1.4a2.6 2.6 0 0 0 4.3 2" />
+      <path d="M4.6 9.6a5.4 5.4 0 0 0 8.7 4.3M15.4 9.6a5.4 5.4 0 0 1-.4 2M10 15v2.6M3 3l14 14" />
+    </>
+  ),
+  'video-off': (
+    <>
+      <path d="M8.2 5.4H11a2 2 0 0 1 2 2v2.8m0 3.2a2 2 0 0 1-2 1.2H4.6a2 2 0 0 1-2-2V7.4a2 2 0 0 1 1.4-1.9" />
+      <path d="m13 8.6 4.4-2.4v7.6L13 11.4M3 3l14 14" />
+    </>
+  ),
+  screen: (
+    <>
+      <rect x="2.4" y="3.4" width="15.2" height="10.2" rx="1.6" />
+      <path d="M7 17h6M10 13.6V17M10 10.6V6.4M7.9 8.4 10 6.4l2.1 2" />
+    </>
+  ),
+  'phone-off': <path d="M3.2 11.6c4-3.4 9.6-3.4 13.6 0l-1.3 2.2-3.1-.9-.4-2a8 8 0 0 0-3.9 0l-.4 2-3.1.9-1.4-2.2Z" />,
+  expand: <path d="M3.5 8V3.5H8M12 3.5h4.5V8M16.5 12v4.5H12M8 16.5H3.5V12" />,
 };
 
 export function Icon({ name, size = 18, className = '' }: { name: string; size?: number; className?: string }) {

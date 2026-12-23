@@ -86,6 +86,28 @@ Accord is built for a VPS or home server: SQLite is the only database, and chat 
 
 ---
 
+### Huddles
+
+Any channel or DM can start a **huddle**: live audio, with optional camera and screen sharing, for up to 4 people (`HUDDLE_MAX_PEOPLE`, at most 8). Tap the headphones in the channel header. People see a green "Join" button while it runs, a headphones mark in the sidebar, and a note in the chat when it starts and ends. Huddles are not recorded.
+
+Audio and video go directly between people's browsers. Accord only introduces them to each other. On many home and mobile networks that is enough, but strict networks (offices, some mobile carriers) block direct links. A **TURN relay** carries the media for them. It ships in `docker-compose.yml` as the optional `turn` service ([coturn](https://github.com/coturn/coturn)):
+
+1. In `.env`, set:
+   ```
+   TURN_SECRET=<a long random string, e.g. from: openssl rand -hex 32>
+   TURN_EXTERNAL_IP=<the server's public IPv4 address>
+   TURN_URLS=turn:<your domain or IP>:3478?transport=udp,turn:<your domain or IP>:3478?transport=tcp
+   STUN_URLS=stun:<your domain or IP>:3478
+   ```
+2. Open the ports in the firewall: `3478/udp`, `3478/tcp` and `49160-49200/udp` (for ufw: `sudo ufw allow 3478 && sudo ufw allow 49160:49200/udp`).
+3. Start it with Accord: `docker compose --profile huddles up -d`.
+
+To check the relay works, set `HUDDLE_RELAY_ONLY=1` for a while: every huddle then goes through it, and fails if the relay can't be reached.
+
+Accord gives each person a login for the relay that lasts 12 hours, made from `TURN_SECRET`, so the secret never reaches a browser. The relay refuses to forward into private network ranges. It uses about 1 Mbit/s per relayed person with cameras off, and up to 3 Mbit/s with cameras on.
+
+Everyone connects to everyone (a "mesh"), which suits 2 to 4 people. The server side keeps the transport behind a few socket events (`huddle:join`, `huddle:signal`, `huddle:media`, `huddle:leave`), so a media server (SFU) can replace the mesh later without changing the app.
+
 ## Quick start
 
 ### Docker (recommended for a VPS/home server)

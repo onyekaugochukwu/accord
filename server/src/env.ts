@@ -52,4 +52,15 @@ export const env = {
     historyDays: wholeNumber('OFFSITE_HISTORY_DAYS', 30, 1, 3650),
     rcloneBin: process.env.RCLONE_BIN || 'rclone',
   },
+  huddles: {
+    /** Most people in one huddle. Huddles connect everyone to everyone, which suits small groups. */
+    maxPeople: wholeNumber('HUDDLE_MAX_PEOPLE', 4, 2, 8),
+    /** TURN relay addresses, such as turn:turn.example.com:3478. Needed when people are behind strict networks. */
+    turnUrls: (process.env.TURN_URLS || '').split(',').map((url) => url.trim()).filter(Boolean),
+    /** The coturn static-auth-secret. Accord hands out short-lived logins made from it. */
+    turnSecret: (process.env.TURN_SECRET || '').trim(),
+    /** Send all huddle media through the TURN relay. For troubleshooting, or where direct links must not be used. */
+    relayOnly: ['1', 'true', 'yes'].includes((process.env.HUDDLE_RELAY_ONLY || '').toLowerCase()),
+    stunUrls: (process.env.STUN_URLS ?? 'stun:stun.l.google.com:19302').split(',').map((url) => url.trim()).filter(Boolean),
+  },
 };

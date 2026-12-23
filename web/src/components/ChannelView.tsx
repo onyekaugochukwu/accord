@@ -10,6 +10,8 @@ import { Composer } from './Composer';
 import { Icon } from './Icon';
 import { InlineNotices } from './Toasts';
 import { MessageItem } from './MessageItem';
+import { HuddleButton } from './Huddle';
+import type { HuddleState } from '../lib/huddle';
 
 interface Props {
   channel: Channel;
@@ -48,9 +50,17 @@ interface Props {
   pinsVersion: number;
   canBroadcast: boolean;
   onJump: (channelId: string, messageId: string) => void;
+  huddleState?: HuddleState;
+  inHuddle?: boolean;
+  huddleJoining?: boolean;
+  onJoinHuddle?: () => void;
 }
 
 export function ChannelView({
+  huddleState,
+  inHuddle = false,
+  huddleJoining = false,
+  onJoinHuddle,
   channel,
   users,
   me,
@@ -254,6 +264,9 @@ export function ChannelView({
             <Icon name="bell" size={17} />
             {unreadNotifications > 0 ? <span className="icon-badge">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span> : null}
           </button>
+          {onJoinHuddle && !(channel.isAnnouncements && !isAdmin) && !channel.isTutor ? (
+            <HuddleButton state={huddleState} inCall={inHuddle} joining={huddleJoining} onJoin={onJoinHuddle} />
+          ) : null}
           {!isDm ? (
             <button className="icon-btn" onClick={onOpenPins} title={t('channel.pinned')}>
               <Icon name="pin" size={17} />

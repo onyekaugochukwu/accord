@@ -4,6 +4,7 @@ import { db, getWorkspaceById, type WorkspaceRow } from './db.js';
 import { accessibleChannelIds, canAccessChannel } from './access.js';
 import { parseCookies, userFromToken, SESSION_COOKIE, type AuthUser } from './auth.js';
 import { now } from './util.js';
+import { registerHuddleEvents } from './huddles.js';
 
 let io: Server | null = null;
 const online = new Map<string, number>();
@@ -48,6 +49,7 @@ export function initRealtime(httpServer: HttpServer): Server {
       io?.to(`ws:${workspaceId}`).emit('presence', { userId: user.id, online: true });
     }
     socket.emit('presence:init', { userIds: [...online.keys()] });
+    registerHuddleEvents(io!, socket, { id: user.id, workspaceId, name: user.name });
 
     const typingLast = new Map<string, number>();
     socket.on('typing', (payload: { channelId?: string }) => {
